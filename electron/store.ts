@@ -1,0 +1,304 @@
+import { app } from 'electron';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type {
+  Account,
+  AccountDraft,
+  AppSettings,
+  SplitState,
+  WindowBounds,
+} from '../src/types';
+
+export interface PersistedConfig {
+  version: number;
+  accounts: Account[];
+  settings: AppSettings;
+  activeAccountId: string | null;
+  split: SplitState;
+  windowBounds: WindowBounds;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light',
+  sidebarCollapsed: false,
+  defaultUrl: 'https://muse.ai',
+  globalProxyUrl: '',
+  autoHibernateMinutes: 30,
+  minimizeToTray: true,
+  globalShortcut: 'Alt+Shift+M',
+  muteNotifications: false,
+};
+
+export const DEFAULT_SPLIT: SplitState = {
+  enabled: false,
+  primaryId: null,
+  secondaryId: null,
+  focusedPane: 'primary',
+  ratio: 0.5,
+};
+
+function createStarterAccounts(): Account[] {
+  const now = Date.now();
+  return [
+    {
+      id: crypto.randomUUID(),
+      name: '主力号',
+      url: 'https://muse.ai',
+      color: 'iris',
+      avatarText: '主',
+      note: '常用工作账号',
+      pinned: true,
+      proxyUrl: '',
+      zoomFactor: 1,
+      muted: false,
+      createdAt: now,
+    },
+    {
+      id: crypto.randomUUID(),
+      name: '备用号',
+      url: 'https://muse.ai',
+      color: 'sage',
+      avatarText: '备',
+      note: '第二个 Muse 账号',
+      pinned: false,
+      proxyUrl: '',
+      zoomFactor: 1,
+      muted: false,
+      createdAt: now + 1,
+    },
+  ];
+}
+
+export class ConfigStore {
+  private filePath: string;
+  private data: PersistedConfig;
+
+  constructor() {
+    this.filePath = path.join(app.getPath('userData'), 'musedesk-config.json');
+    this.data = this.load();
+  }
+
+  private load(): PersistedConfig {
+    try {
+      if (fs.existsSync(this.filePath)) {
+        const raw = fs.readFileSync(this.filePath, 'utf-8');
+        const parsed = JSON.parse(raw) as Partial<PersistedConfig>;
+        const accounts = Array.isArray(parsed.accounts) ? parsed.accounts : [];
+        const settings: AppSettings = { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) };
+        const split: SplitState = { ...DEFAULT_SPLIT, ...(parsed.split ?? {}) };
+        const windowBounds: WindowBounds = {
+          width: 1320,
+          height: 840,
+          ...(parsed.windowBounds ?? {}),
+        };
+        const activeAccountId =
+          parsed.activeAccountId && accounts.some((a) => a.id === parsed.activeAccountId)
+            ? parsed.activeAccountId
+            : (accounts[0]?.id ?? null);
+        return {
+          version: 1,
+          accounts,
+          settings,
+          activeAccountId,
+          split,
+          windowBounds,
+        };
+      }
+    } catch {
+      // Fall through to clean starter state if file is unreadable or corrupt
+    }
+
+    const starter = createStarterAccounts();
+    const initial: PersistedConfig = {
+      version: 1,
+      accounts: starter,
+      settings: { ...DEFAULT_SETTINGS },
+      activeAccountId: starter[0].id,
+      split: { ...DEFAULT_SPLIT, primaryId: starter[0].id, secondaryId: starter[1].id },
+      windowBounds: { width: 1320, height: 840 },
+    };
+    this.persist(initial);
+    return initial;
+  }
+
+  private persist(target: PersistedConfig = this.data): void {
+    try {
+      const dir = path.dirname(this.filePath);
+      fs.mkdirSync(dir, { recursive: true });
+      const tmpPath = `${this.filePath}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(target, null, 2), 'utf-8');
+      fs.renameSync(tmpPath, this.filePath);
+    } catch (err) {
+      console.error('Failed to persist MuseDesk config:', err);
+    }
+  }
+
+  getAll(): PersistedConfig {
+    return this.data;
+  }
+
+  getAccounts(): Account[] {
+    return this.data.accounts;
+  }
+
+  getAccount(id: string): Account | undefined {
+    return this.data.accounts.find((a) => a.id === id);
+  }
+
+  createAccount(draft: AccountDraft): Account {
+    const account: Account = {
+      ...draft,
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+    };
+    this.data.accounts = [...this.data.accounts, account];
+    this.persist();
+    return account;
+  }
+
+  updateAccount(id: string, patch: Partial<Account>): Account | undefined {
+    let updated: Account | undefined;
+    this.data.accounts = this.data.accounts.map((a) => {
+      if (a.id !== id) return a;
+      updated = { ...a, ...patch, id: a.id, createdAt: a.createdAt };
+      return updated;
+    });
+    if (updated) this.persist();
+    return updated;
+  }
+
+  deleteAccount(id: string): boolean {
+    const prevLen = this.data.accounts.length;
+    this.data.accounts = this.data.accounts.filter((a) => a.id !== id);
+    if (this.data.accounts.length === prevLen) return false;
+
+    if (this.data.activeAccountId === id) {
+      this.data.activeAccountId = this.data.accounts[0]?.id ?? null;
+    }
+    if (this.data.split.primaryId === id) {
+      this.data.split.primaryId = this.data.accounts[0]?.id ?? null;
+    }
+    if (this.data.split.secondaryId === id) {
+      this.data.split.secondaryId =
+        this.data.accounts.find((a) => a.id !== this.data.split.primaryId)?.id ?? null;
+      if (!this.data.split.secondaryId) {
+        this.data.split.enabled = false;
+      }
+    }
+    this.persist();
+    return true;
+  }
+
+  reorderAccounts(orderedIds: string[]): void {
+    const map = new Map(this.data.accounts.map((a) => [a.id, a]));
+    const reordered: Account[] = [];
+    for (const id of orderedIds) {
+      const item = map.get(id);
+      if (item) {
+        reordered.push(item);
+        map.delete(id);
+      }
+    }
+    for (const remaining of map.values()) {
+      reordered.push(remaining);
+    }
+    this.data.accounts = reordered;
+    this.persist();
+  }
+
+  setActiveAccountId(id: string | null): void {
+    this.data.activeAccountId = id;
+    this.persist();
+  }
+
+  getSettings(): AppSettings {
+    return this.data.settings;
+  }
+
+  updateSettings(patch: Partial<AppSettings>): AppSettings {
+    this.data.settings = { ...this.data.settings, ...patch };
+    this.persist();
+    return this.data.settings;
+  }
+
+  getSplit(): SplitState {
+    return this.data.split;
+  }
+
+  updateSplit(patch: Partial<SplitState>): SplitState {
+    const nextRatio =
+      typeof patch.ratio === 'number'
+        ? Math.min(0.75, Math.max(0.25, patch.ratio))
+        : this.data.split.ratio;
+    this.data.split = { ...this.data.split, ...patch, ratio: nextRatio };
+    this.persist();
+    return this.data.split;
+  }
+
+  getWindowBounds(): WindowBounds {
+    return this.data.windowBounds;
+  }
+
+  setWindowBounds(bounds: WindowBounds): void {
+    this.data.windowBounds = bounds;
+    this.persist();
+  }
+
+  exportConfig(): string {
+    return JSON.stringify(
+      {
+        version: 1,
+        accounts: this.data.accounts,
+        settings: this.data.settings,
+      },
+      null,
+      2
+    );
+  }
+
+  importConfig(jsonText: string): { ok: boolean; count?: number; error?: string } {
+    try {
+      const parsed = JSON.parse(jsonText) as {
+        accounts?: Partial<Account>[];
+        settings?: Partial<AppSettings>;
+      };
+      if (!Array.isArray(parsed.accounts)) {
+        return { ok: false, error: '配置文件中缺少 accounts 数组' };
+      }
+      const imported: Account[] = parsed.accounts.map((item, idx) => ({
+        id: typeof item.id === 'string' && item.id ? item.id : crypto.randomUUID(),
+        name: typeof item.name === 'string' && item.name ? item.name : `账号 ${idx + 1}`,
+        url: typeof item.url === 'string' && item.url ? item.url : DEFAULT_SETTINGS.defaultUrl,
+        color: (item.color as Account['color']) ?? 'iris',
+        avatarText:
+          typeof item.avatarText === 'string' && item.avatarText
+            ? item.avatarText.slice(0, 2)
+            : 'M',
+        note: typeof item.note === 'string' ? item.note : '',
+        pinned: Boolean(item.pinned),
+        proxyUrl: typeof item.proxyUrl === 'string' ? item.proxyUrl : '',
+        zoomFactor: typeof item.zoomFactor === 'number' ? item.zoomFactor : 1,
+        muted: Boolean(item.muted),
+        createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now() + idx,
+      }));
+      this.data.accounts = imported;
+      if (parsed.settings && typeof parsed.settings === 'object') {
+        this.data.settings = { ...this.data.settings, ...parsed.settings };
+      }
+      this.data.activeAccountId = imported[0]?.id ?? null;
+      this.data.split = {
+        ...DEFAULT_SPLIT,
+        primaryId: imported[0]?.id ?? null,
+        secondaryId: imported[1]?.id ?? null,
+      };
+      this.persist();
+      return { ok: true, count: imported.length };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'JSON 解析失败',
+      };
+    }
+  }
+}

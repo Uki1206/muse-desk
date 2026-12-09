@@ -1,0 +1,335 @@
+import {
+  BrowserWindow,
+  Tray,
+  app,
+  globalShortcut,
+  ipcMain,
+  nativeImage,
+  nativeTheme,
+  shell,
+} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Account, AccountDraft, AppSettings, StageBounds } from '../src/types';
+import { buildTrayMenu, showAccountContextMenu } from './menu';
+import { ConfigStore } from './store';
+import { ViewManager } from './viewManager';
+
+let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let store: ConfigStore;
+let viewManager: ViewManager;
+let isQuitting = false;
+let currentGlobalShortcut = '';
+
+function resolveAssetPath(filename: string): string {
+  const candidates = [
+    path.join(app.getAppPath(), 'assets', filename),
+    path.join(process.resourcesPath ?? '', 'assets', filename),
+    path.join(__dirname, '..', 'assets', filename),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return candidates[0];
+}
+
+function registerGlobalToggleShortcut(shortcut: string): boolean {
+  if (currentGlobalShortcut) {
+    try {
+      globalShortcut.unregister(currentGlobalShortcut);
+    } catch {
+      // Ignore unregister errors
+    }
+    currentGlobalShortcut = '';
+  }
+
+  const trimmed = shortcut.trim();
+  if (!trimmed) return true;
+
+  try {
+    const ok = globalShortcut.register(trimmed, () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isVisible() && mainWindow.isFocused()) {
+        mainWindow.hide();
+      } else {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
+    if (ok) {
+      currentGlobalShortcut = trimmed;
+    }
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function updateTray(): void {
+  if (!tray || !mainWindow || mainWindow.isDestroyed()) return;
+  tray.setContextMenu(
+    buildTrayMenu(mainWindow, store, viewManager, () => {
+      isQuitting = true;
+      app.quit();
+    })
+  );
+}
+
+function createWindow(): void {
+  store = new ConfigStore();
+  const savedBounds = store.getWindowBounds();
+  const settings = store.getSettings();
+  const isDark =
+    settings.theme === 'dark' ||
+    (settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
+
+  const iconPath = resolveAssetPath('icon.png');
+  const appIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined;
+
+  mainWindow = new BrowserWindow({
+    width: savedBounds.width || 1320,
+    height: savedBounds.height || 840,
+    x: savedBounds.x,
+    y: savedBounds.y,
+    minWidth: 960,
+    minHeight: 620,
+    frame: false,
+    show: false,
+    icon: appIcon,
+    backgroundColor: isDark ? '#111216' : '#F4F5F8',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  if (savedBounds.isMaximized) {
+    mainWindow.maximize();
+  }
+
+  viewManager = new ViewManager(mainWindow, store, () => updateTray());
+
+  const saveBounds = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const maximized = mainWindow.isMaximized();
+    const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+    store.setWindowBounds({ ...bounds, isMaximized: maximized });
+  };
+
+  mainWindow.on('resize', saveBounds);
+  mainWindow.on('move', saveBounds);
+  mainWindow.on('maximize', () => {
+    saveBounds();
+    viewManager.emitSnapshot();
+  });
+  mainWindow.on('unmaximize', () => {
+    saveBounds();
+    viewManager.emitSnapshot();
+  });
+
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && store.getSettings().minimizeToTray) {
+      event.preventDefault();
+      mainWindow?.hide();
+    }
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show();
+    const activeId = store.getAll().activeAccountId;
+    if (activeId) {
+      void viewManager.activateAccount(activeId);
+    }
+    const split = store.getSplit();
+    if (split.enabled && split.primaryId && split.secondaryId) {
+      void viewManager.setSplitEnabled(true, split.secondaryId);
+    }
+  });
+
+  // Tray icon
+  const trayPath = resolveAssetPath('tray-icon.png');
+  const trayImg = fs.existsSync(trayPath)
+    ? nativeImage.createFromPath(trayPath)
+    : appIcon ?? nativeImage.createEmpty();
+  tray = new Tray(trayImg);
+  tray.setToolTip('MuseDesk — Muse AI 多账号工作台');
+  tray.on('click', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isVisible()) {
+      mainWindow.focus();
+    } else {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+  updateTray();
+
+  registerGlobalToggleShortcut(settings.globalShortcut);
+
+  const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://127.0.0.1:5173';
+  const distIndex = path.join(__dirname, '..', 'dist', 'index.html');
+  if (!app.isPackaged && !fs.existsSync(distIndex)) {
+    void mainWindow.loadURL(devServerUrl);
+  } else if (!app.isPackaged && process.argv.includes('--dev')) {
+    void mainWindow.loadURL(devServerUrl);
+  } else {
+    void mainWindow.loadFile(distIndex);
+  }
+}
+
+function registerIpcHandlers(): void {
+  ipcMain.handle('app:get-snapshot', () => viewManager.getSnapshot());
+
+  ipcMain.handle('account:create', (_e, draft: AccountDraft) =>
+    viewManager.createAccount(draft)
+  );
+  ipcMain.handle('account:update', (_e, id: string, patch: Partial<Account>) =>
+    viewManager.updateAccount(id, patch)
+  );
+  ipcMain.handle('account:delete', (_e, id: string) =>
+    viewManager.deleteAccount(id)
+  );
+  ipcMain.handle('account:reorder', (_e, orderedIds: string[]) =>
+    viewManager.reorderAccounts(orderedIds)
+  );
+  ipcMain.handle('account:activate', (_e, id: string, pane?: 'primary' | 'secondary') =>
+    viewManager.activateAccount(id, pane)
+  );
+  ipcMain.handle('account:hibernate', (_e, id: string) =>
+    viewManager.hibernateAccount(id)
+  );
+  ipcMain.handle('account:hibernate-inactive', () =>
+    viewManager.hibernateInactive()
+  );
+  ipcMain.handle('account:clear-session', (_e, id: string) =>
+    viewManager.clearAccountSession(id)
+  );
+
+  ipcMain.handle('split:set-enabled', (_e, enabled: boolean, secondaryId?: string | null) =>
+    viewManager.setSplitEnabled(enabled, secondaryId)
+  );
+  ipcMain.handle('split:set-focused-pane', (_e, pane: 'primary' | 'secondary') =>
+    viewManager.setFocusedPane(pane)
+  );
+  ipcMain.handle('split:set-ratio', (_e, ratio: number) =>
+    viewManager.setSplitRatio(ratio)
+  );
+
+  ipcMain.on('stage:set-bounds', (_e, bounds: StageBounds) =>
+    viewManager.setStageBounds(bounds)
+  );
+  ipcMain.on('stage:set-overlay-visible', (_e, visible: boolean) =>
+    viewManager.setOverlayVisible(visible)
+  );
+
+  ipcMain.on('nav:back', (_e, accountId?: string) => viewManager.goBack(accountId));
+  ipcMain.on('nav:forward', (_e, accountId?: string) => viewManager.goForward(accountId));
+  ipcMain.on('nav:reload', (_e, accountId?: string, ignoreCache?: boolean) =>
+    viewManager.reload(accountId, Boolean(ignoreCache))
+  );
+  ipcMain.on('nav:goto', (_e, url: string, accountId?: string) =>
+    viewManager.navigate(url, accountId)
+  );
+  ipcMain.on('view:zoom', (_e, mode: 'in' | 'out' | 'reset', accountId?: string) =>
+    viewManager.setZoom(mode, accountId)
+  );
+  ipcMain.on('view:toggle-mute', (_e, accountId?: string) =>
+    viewManager.toggleMute(accountId)
+  );
+  ipcMain.on('view:devtools', (_e, accountId?: string) =>
+    viewManager.openDevTools(accountId)
+  );
+
+  ipcMain.on(
+    'view:find',
+    (_e, text: string, options?: { forward?: boolean; findNext?: boolean }) =>
+      viewManager.findInPage(text, options)
+  );
+  ipcMain.on('view:stop-find', () => viewManager.stopFindInPage());
+
+  ipcMain.handle('settings:update', async (_e, patch: Partial<AppSettings>) => {
+    const prev = store.getSettings();
+    const next = store.updateSettings(patch);
+
+    if (typeof patch.globalShortcut === 'string' && patch.globalShortcut !== prev.globalShortcut) {
+      const ok = registerGlobalToggleShortcut(patch.globalShortcut);
+      if (!ok) {
+        store.updateSettings({ globalShortcut: prev.globalShortcut });
+        registerGlobalToggleShortcut(prev.globalShortcut);
+        viewManager.emitSnapshot();
+        return { ok: false, error: '全局快捷键注册失败，可能已被其他应用占用' };
+      }
+    }
+
+    await viewManager.applyGlobalSettings(prev, next);
+    return { ok: true };
+  });
+
+  ipcMain.handle('config:export', () => store.exportConfig());
+  ipcMain.handle('config:import', (_e, jsonText: string) => {
+    const res = store.importConfig(jsonText);
+    if (res.ok) {
+      const nextActive = store.getAll().activeAccountId;
+      if (nextActive) {
+        void viewManager.activateAccount(nextActive);
+      } else {
+        viewManager.emitSnapshot();
+      }
+    }
+    return res;
+  });
+
+  ipcMain.on('context:account', (_e, accountId: string) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      showAccountContextMenu(mainWindow, store, viewManager, accountId);
+    }
+  });
+
+  ipcMain.on('download:open', (_e, savePath: string) => {
+    if (savePath) void shell.openPath(savePath);
+  });
+  ipcMain.on('download:show', (_e, savePath: string) => {
+    if (savePath) shell.showItemInFolder(savePath);
+  });
+
+  ipcMain.on('window:minimize', () => mainWindow?.minimize());
+  ipcMain.on('window:toggle-maximize', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+  ipcMain.on('window:close', () => mainWindow?.close());
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+
+  app.whenReady().then(() => {
+    registerIpcHandlers();
+    createWindow();
+  });
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+    globalShortcut.unregisterAll();
+    viewManager?.dispose();
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+}

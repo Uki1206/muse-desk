@@ -1,0 +1,85 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type {
+  AcceleratorCommand,
+  Account,
+  AccountDraft,
+  AppSettings,
+  AppSnapshot,
+  ContextActionEvent,
+  DownloadItem,
+  MuseDeskAPI,
+  StageBounds,
+} from '../src/types';
+
+function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
+  const handler = (_event: Electron.IpcRendererEvent, payload: T) => cb(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+const api: MuseDeskAPI = {
+  getInitialSnapshot: () => ipcRenderer.invoke('app:get-snapshot'),
+  createAccount: (draft: AccountDraft) => ipcRenderer.invoke('account:create', draft),
+  updateAccount: (id: string, patch: Partial<Account>) =>
+    ipcRenderer.invoke('account:update', id, patch),
+  deleteAccount: (id: string) => ipcRenderer.invoke('account:delete', id),
+  reorderAccounts: (orderedIds: string[]) =>
+    ipcRenderer.invoke('account:reorder', orderedIds),
+  activateAccount: (id: string, pane?: 'primary' | 'secondary') =>
+    ipcRenderer.invoke('account:activate', id, pane),
+  hibernateAccount: (id: string) => ipcRenderer.invoke('account:hibernate', id),
+  hibernateInactive: () => ipcRenderer.invoke('account:hibernate-inactive'),
+  clearAccountSession: (id: string) => ipcRenderer.invoke('account:clear-session', id),
+
+  setSplitEnabled: (enabled: boolean, secondaryId?: string | null) =>
+    ipcRenderer.invoke('split:set-enabled', enabled, secondaryId),
+  setFocusedPane: (pane: 'primary' | 'secondary') =>
+    ipcRenderer.invoke('split:set-focused-pane', pane),
+  setSplitRatio: (ratio: number) => ipcRenderer.invoke('split:set-ratio', ratio),
+
+  setStageBounds: (bounds: StageBounds) => ipcRenderer.send('stage:set-bounds', bounds),
+  setOverlayVisible: (visible: boolean) =>
+    ipcRenderer.send('stage:set-overlay-visible', visible),
+
+  goBack: (accountId?: string) => ipcRenderer.send('nav:back', accountId),
+  goForward: (accountId?: string) => ipcRenderer.send('nav:forward', accountId),
+  reload: (accountId?: string, ignoreCache = false) =>
+    ipcRenderer.send('nav:reload', accountId, ignoreCache),
+  navigate: (url: string, accountId?: string) =>
+    ipcRenderer.send('nav:goto', url, accountId),
+  setZoom: (mode: 'in' | 'out' | 'reset', accountId?: string) =>
+    ipcRenderer.send('view:zoom', mode, accountId),
+  toggleMute: (accountId?: string) => ipcRenderer.send('view:toggle-mute', accountId),
+  openDevTools: (accountId?: string) => ipcRenderer.send('view:devtools', accountId),
+
+  findInPage: (text: string, options?: { forward?: boolean; findNext?: boolean }) =>
+    ipcRenderer.send('view:find', text, options),
+  stopFindInPage: () => ipcRenderer.send('view:stop-find'),
+
+  updateSettings: (patch: Partial<AppSettings>) =>
+    ipcRenderer.invoke('settings:update', patch),
+  exportConfig: () => ipcRenderer.invoke('config:export'),
+  importConfig: (jsonText: string) => ipcRenderer.invoke('config:import', jsonText),
+
+  showAccountContextMenu: (accountId: string) =>
+    ipcRenderer.send('context:account', accountId),
+  openDownloadFile: (savePath: string) => ipcRenderer.send('download:open', savePath),
+  showDownloadInFolder: (savePath: string) => ipcRenderer.send('download:show', savePath),
+
+  windowMinimize: () => ipcRenderer.send('window:minimize'),
+  windowToggleMaximize: () => ipcRenderer.send('window:toggle-maximize'),
+  windowClose: () => ipcRenderer.send('window:close'),
+
+  onSnapshot: (cb: (snapshot: AppSnapshot) => void) =>
+    subscribe<AppSnapshot>('app:snapshot', cb),
+  onDownloadUpdated: (cb: (item: DownloadItem) => void) =>
+    subscribe<DownloadItem>('download:updated', cb),
+  onAccelerator: (cb: (cmd: AcceleratorCommand) => void) =>
+    subscribe<AcceleratorCommand>('app:accelerator', cb),
+  onContextAction: (cb: (evt: ContextActionEvent) => void) =>
+    subscribe<ContextActionEvent>('context:action', cb),
+  onFindResult: (cb: (res: { activeMatchOrdinal: number; matches: number }) => void) =>
+    subscribe<{ activeMatchOrdinal: number; matches: number }>('find:result', cb),
+};
+
+contextBridge.exposeInMainWorld('museDesk', api);
