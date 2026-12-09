@@ -6,12 +6,26 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
+  powerMonitor,
   shell,
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Account, AccountDraft, AppSettings, StageBounds } from '../src/types';
+import type {
+  Account,
+  AccountDraft,
+  AppSettings,
+  PromptSnippet,
+  StageBounds,
+} from '../src/types';
 import { buildTrayMenu, showAccountContextMenu } from './menu';
+import {
+  backupEnvironment,
+  hashPin,
+  restoreEnvironment,
+  verifyPin,
+} from './privacy';
+import { testProxy } from './proxyTest';
 import { ConfigStore } from './store';
 import { UpdateService } from './updater';
 import { ViewManager } from './viewManager';
@@ -21,7 +35,10 @@ let tray: Tray | null = null;
 let store: ConfigStore;
 let viewManager: ViewManager;
 let updateService: UpdateService;
+let idleLockTimer: NodeJS.Timeout | null = null;
 let isQuitting = false;
+let isLocked = false;
+let micaActive = false;
 let currentGlobalShortcut = '';
 
 function resolveAssetPath(filename: string): string {
@@ -69,13 +86,53 @@ function registerGlobalToggleShortcut(shortcut: string): boolean {
   }
 }
 
+function lockMainApp(): void {
+  if (!store?.getSettings().pinHash || isLocked) return;
+  isLocked = true;
+  viewManager?.setOverlayVisible(true);
+  viewManager?.emitSnapshot();
+}
+
+function applyMicaToWindow(win: BrowserWindow, enable: boolean): boolean {
+  if (process.platform !== 'win32') return false;
+  try {
+    if (enable) {
+      win.setBackgroundColor('#00000000');
+      win.setBackgroundMaterial('mica');
+      return true;
+    }
+    win.setBackgroundMaterial('none');
+    const settings = store.getSettings();
+    const isDark =
+      settings.theme === 'dark' ||
+      (settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
+    win.setBackgroundColor(isDark ? '#111216' : '#F4F5F8');
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function updateTray(): void {
   if (!tray || !mainWindow || mainWindow.isDestroyed()) return;
   tray.setContextMenu(
-    buildTrayMenu(mainWindow, store, viewManager, () => {
-      isQuitting = true;
-      app.quit();
-    })
+    buildTrayMenu(
+      mainWindow,
+      store,
+      viewManager,
+      () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+          lockMainApp();
+        }
+      },
+      () => {
+        isQuitting = true;
+        app.quit();
+      }
+    )
   );
 }
 
@@ -113,10 +170,33 @@ function createWindow(): void {
     mainWindow.maximize();
   }
 
-  viewManager = new ViewManager(mainWindow, store, () => updateTray());
+  micaActive = applyMicaToWindow(mainWindow, settings.enableMica);
+  isLocked = Boolean(settings.pinHash);
+
+  viewManager = new ViewManager(
+    mainWindow,
+    store,
+    () => ({
+      isAlwaysOnTop: !mainWindow || mainWindow.isDestroyed() ? false : mainWindow.isAlwaysOnTop(),
+      isLocked,
+      micaActive,
+    }),
+    () => updateTray()
+  );
+  if (isLocked) {
+    viewManager.setOverlayVisible(true);
+  }
   updateService = new UpdateService(mainWindow, () => {
     isQuitting = true;
   });
+
+  idleLockTimer = setInterval(() => {
+    const cur = store.getSettings();
+    if (!cur.pinHash || cur.autoLockMinutes <= 0 || isLocked) return;
+    if (powerMonitor.getSystemIdleTime() >= cur.autoLockMinutes * 60) {
+      lockMainApp();
+    }
+  }, 30_000);
 
   const saveBounds = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -229,7 +309,82 @@ function registerIpcHandlers(): void {
     viewManager.setStageBounds(bounds)
   );
   ipcMain.on('stage:set-overlay-visible', (_e, visible: boolean) =>
-    viewManager.setOverlayVisible(visible)
+    viewManager.setOverlayVisible(visible || isLocked)
+  );
+  ipcMain.handle('stage:capture-snapshot', () => viewManager.captureStageSnapshot());
+
+  ipcMain.handle('tab:create', (_e, accountId?: string, url?: string) =>
+    viewManager.createTab(accountId, url)
+  );
+  ipcMain.handle('tab:switch', (_e, accountId: string, tabId: string) =>
+    viewManager.switchTab(accountId, tabId)
+  );
+  ipcMain.handle('tab:close', (_e, accountId: string, tabId: string) =>
+    viewManager.closeTab(accountId, tabId)
+  );
+
+  ipcMain.handle('window:toggle-always-on-top', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const next = !mainWindow.isAlwaysOnTop();
+    mainWindow.setAlwaysOnTop(next);
+    viewManager.emitSnapshot();
+    return next;
+  });
+  ipcMain.handle('account:popout', (_e, accountId: string) =>
+    viewManager.popOutAccount(accountId)
+  );
+  ipcMain.handle(
+    'account:set-cooldown',
+    (_e, accountId: string, minutes: number | null, label?: string) =>
+      viewManager.setAccountCooldown(accountId, minutes, label)
+  );
+
+  ipcMain.handle(
+    'prompt:save',
+    (_e, snippet: Omit<PromptSnippet, 'id' | 'updatedAt'> & { id?: string }) => {
+      const saved = store.savePrompt(snippet);
+      viewManager.emitSnapshot();
+      return saved;
+    }
+  );
+  ipcMain.handle('prompt:delete', (_e, id: string) => {
+    store.deletePrompt(id);
+    viewManager.emitSnapshot();
+  });
+  ipcMain.handle('prompt:insert', (_e, content: string, broadcastSplit: boolean) =>
+    viewManager.insertPrompt(content, broadcastSplit)
+  );
+
+  ipcMain.handle('proxy:test', (_e, proxyUrl: string) => testProxy(proxyUrl));
+
+  ipcMain.handle('privacy:set-pin', (_e, pin: string) => {
+    const clean = pin.trim();
+    if (!clean) return;
+    store.updateSettings({ pinHash: hashPin(clean) });
+    viewManager.emitSnapshot();
+  });
+  ipcMain.handle('privacy:clear-pin', () => {
+    isLocked = false;
+    store.updateSettings({ pinHash: '' });
+    viewManager.setOverlayVisible(false);
+    viewManager.emitSnapshot();
+  });
+  ipcMain.on('privacy:lock', () => lockMainApp());
+  ipcMain.handle('privacy:unlock', (_e, pin: string) => {
+    const ok = verifyPin(pin.trim(), store.getSettings().pinHash);
+    if (ok) {
+      isLocked = false;
+      viewManager.setOverlayVisible(false);
+      viewManager.emitSnapshot();
+    }
+    return ok;
+  });
+
+  ipcMain.handle('env:backup', () =>
+    mainWindow ? backupEnvironment(mainWindow) : { ok: false, error: '窗口未就绪' }
+  );
+  ipcMain.handle('env:restore', () =>
+    mainWindow ? restoreEnvironment(mainWindow) : { ok: false, error: '窗口未就绪' }
   );
 
   ipcMain.on('nav:back', (_e, accountId?: string) => viewManager.goBack(accountId));
@@ -269,6 +424,10 @@ function registerIpcHandlers(): void {
         viewManager.emitSnapshot();
         return { ok: false, error: '全局快捷键注册失败，可能已被其他应用占用' };
       }
+    }
+
+    if (typeof patch.enableMica === 'boolean' && mainWindow && !mainWindow.isDestroyed()) {
+      micaActive = applyMicaToWindow(mainWindow, patch.enableMica);
     }
 
     await viewManager.applyGlobalSettings(prev, next);
@@ -338,6 +497,10 @@ if (!gotSingleInstanceLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     globalShortcut.unregisterAll();
+    if (idleLockTimer) {
+      clearInterval(idleLockTimer);
+      idleLockTimer = null;
+    }
     updateService?.dispose();
     viewManager?.dispose();
   });

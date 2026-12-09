@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
+  Clock,
   Moon,
   MoreHorizontal,
   Pin,
@@ -40,6 +42,17 @@ function extractHost(url: string): string {
   }
 }
 
+function formatRemaining(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export const Sidebar: React.FC<SidebarProps> = ({
   accounts,
   runtime,
@@ -56,6 +69,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  const hasCooldown = accounts.some(
+    (a) => typeof a.cooldownUntil === 'number' && a.cooldownUntil > now
+  );
+
+  useEffect(() => {
+    if (!hasCooldown) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [hasCooldown]);
 
   const activeCount = Object.values(runtime).filter(
     (r) => r.status === 'active' || r.status === 'loading'
@@ -221,6 +245,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       {acct.muted && (
                         <VolumeX className="w-2.5 h-2.5 text-rose-400 shrink-0" />
                       )}
+                      {rt?.authExpired && (
+                        <span
+                          title="检测到可能已退出登录，请检查"
+                          className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9.5px] font-medium bg-amber-500/15 text-amber-600 shrink-0"
+                        >
+                          <AlertTriangle className="w-2.5 h-2.5" />
+                          需重登
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] truncate">
                       {isPrimary && split.enabled && (
@@ -229,6 +262,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       {isSecondary && split.enabled && (
                         <span className="text-[10px] font-medium text-emerald-600">右屏</span>
                       )}
+                      {acct.cooldownUntil && acct.cooldownUntil > now ? (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-amber-600 tabular-nums shrink-0">
+                          <Clock className="w-2.5 h-2.5" />
+                          {formatRemaining(acct.cooldownUntil - now)}
+                        </span>
+                      ) : rt?.memoryMB ? (
+                        <span className="text-[10px] tabular-nums text-[var(--text-muted)] shrink-0">
+                          {rt.memoryMB}MB
+                        </span>
+                      ) : null}
                       <span className="truncate">
                         {acct.note || extractHost(rt?.currentUrl || acct.url)}
                       </span>

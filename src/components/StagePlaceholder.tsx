@@ -8,6 +8,8 @@ interface StagePlaceholderProps {
   activeAccount: Account | null;
   activeRuntime: AccountRuntimeState | null;
   split: SplitState;
+  backdropImage: string | null;
+  overlayActive: boolean;
   stageRef: React.RefObject<HTMLDivElement | null>;
   onAddAccount: () => void;
   onRetry: (accountId: string) => void;
@@ -19,6 +21,8 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
   activeAccount,
   activeRuntime,
   split,
+  backdropImage,
+  overlayActive,
   stageRef,
   onAddAccount,
   onRetry,
@@ -52,9 +56,12 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
   };
 
   const palette = activeAccount ? ACCENT_PALETTES[activeAccount.color] : null;
-  const showEmpty = accounts.length === 0 || !activeAccount;
-  const showError = !showEmpty && !split.enabled && activeRuntime?.status === 'error';
+  const showFrostedBackdrop = overlayActive && Boolean(backdropImage);
+  const showEmpty = !showFrostedBackdrop && (accounts.length === 0 || !activeAccount);
+  const showError =
+    !showFrostedBackdrop && !showEmpty && !split.enabled && activeRuntime?.status === 'error';
   const showLoadingOrSleep =
+    !showFrostedBackdrop &&
     !showEmpty &&
     !split.enabled &&
     (activeRuntime?.status === 'loading' || activeRuntime?.status === 'sleeping');
@@ -64,6 +71,13 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
       ref={stageRef}
       className="relative flex-1 min-w-0 min-h-0 rounded-[14px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--stage-shadow)] overflow-hidden flex items-center justify-center"
     >
+      {showFrostedBackdrop && backdropImage && (
+        <img
+          src={backdropImage}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover blur-[10px] scale-[1.03] opacity-80 pointer-events-none select-none"
+        />
+      )}
       {showEmpty && (
         <div className="max-w-sm text-center px-6 py-8">
           <div className="w-12 h-12 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-[#6B72F7] to-[#4E4BD8] flex items-center justify-center shadow-md">

@@ -8,6 +8,7 @@ import type {
   ContextActionEvent,
   DownloadItem,
   MuseDeskAPI,
+  PromptSnippet,
   StageBounds,
   UpdateState,
 } from '../src/types';
@@ -41,6 +42,35 @@ const api: MuseDeskAPI = {
   setStageBounds: (bounds: StageBounds) => ipcRenderer.send('stage:set-bounds', bounds),
   setOverlayVisible: (visible: boolean) =>
     ipcRenderer.send('stage:set-overlay-visible', visible),
+  captureStageSnapshot: () => ipcRenderer.invoke('stage:capture-snapshot'),
+
+  createTab: (accountId?: string, url?: string) =>
+    ipcRenderer.invoke('tab:create', accountId, url),
+  switchTab: (accountId: string, tabId: string) =>
+    ipcRenderer.invoke('tab:switch', accountId, tabId),
+  closeTab: (accountId: string, tabId: string) =>
+    ipcRenderer.invoke('tab:close', accountId, tabId),
+
+  toggleAlwaysOnTop: () => ipcRenderer.invoke('window:toggle-always-on-top'),
+  popOutAccount: (accountId: string) => ipcRenderer.invoke('account:popout', accountId),
+  setAccountCooldown: (accountId: string, minutes: number | null, label?: string) =>
+    ipcRenderer.invoke('account:set-cooldown', accountId, minutes, label),
+
+  savePrompt: (snippet: Omit<PromptSnippet, 'id' | 'updatedAt'> & { id?: string }) =>
+    ipcRenderer.invoke('prompt:save', snippet),
+  deletePrompt: (id: string) => ipcRenderer.invoke('prompt:delete', id),
+  insertPrompt: (content: string, broadcastSplit: boolean) =>
+    ipcRenderer.invoke('prompt:insert', content, broadcastSplit),
+
+  testProxy: (proxyUrl: string) => ipcRenderer.invoke('proxy:test', proxyUrl),
+
+  setPin: (pin: string) => ipcRenderer.invoke('privacy:set-pin', pin),
+  clearPin: () => ipcRenderer.invoke('privacy:clear-pin'),
+  lockApp: () => ipcRenderer.send('privacy:lock'),
+  unlockApp: (pin: string) => ipcRenderer.invoke('privacy:unlock', pin),
+
+  backupEnvironment: () => ipcRenderer.invoke('env:backup'),
+  restoreEnvironment: () => ipcRenderer.invoke('env:restore'),
 
   goBack: (accountId?: string) => ipcRenderer.send('nav:back', accountId),
   goForward: (accountId?: string) => ipcRenderer.send('nav:forward', accountId),

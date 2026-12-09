@@ -2,13 +2,17 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpCircle,
   Columns2,
   Download,
   Lock,
   Minus,
   PanelLeft,
+  Pin,
+  Plus,
   RotateCw,
   Search,
+  Sparkles,
   Square,
   Copy,
   Volume2,
@@ -25,6 +29,9 @@ interface TitleBarProps {
   sidebarCollapsed: boolean;
   split: SplitState;
   isMaximized: boolean;
+  isAlwaysOnTop: boolean;
+  hasPin: boolean;
+  updateDownloadedVersion?: string;
   hasDownloads: boolean;
   downloadsOpen: boolean;
   findOpen: boolean;
@@ -33,6 +40,11 @@ interface TitleBarProps {
   onToggleDownloads: () => void;
   onOpenCommandPalette: () => void;
   onToggleSplit: (secondaryId?: string) => void;
+  onCreateTab: () => void;
+  onOpenPromptLibrary: () => void;
+  onToggleAlwaysOnTop: () => void;
+  onLockApp: () => void;
+  onInstallUpdate: () => void;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = ({
@@ -42,6 +54,9 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   sidebarCollapsed,
   split,
   isMaximized,
+  isAlwaysOnTop,
+  hasPin,
+  updateDownloadedVersion,
   hasDownloads,
   downloadsOpen,
   findOpen,
@@ -50,6 +65,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onToggleDownloads,
   onOpenCommandPalette,
   onToggleSplit,
+  onCreateTab,
+  onOpenPromptLibrary,
+  onToggleAlwaysOnTop,
+  onLockApp,
+  onInstallUpdate,
 }) => {
   const [urlInput, setUrlInput] = useState(focusedRuntime?.currentUrl || focusedAccount?.url || '');
   const [isEditingUrl, setIsEditingUrl] = useState(false);
@@ -244,6 +264,61 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <Columns2 className="w-3.5 h-3.5" />
           <span className="hidden md:inline">{split.enabled ? '分屏中' : '分屏'}</span>
         </button>
+
+        <button
+          type="button"
+          disabled={!focusedAccount}
+          onClick={onCreateTab}
+          title="当前账号新建子标签页 (Ctrl+T)"
+          className="h-7 w-7 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-30 transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenPromptLibrary}
+          title="常用提示词库 (Ctrl+P)"
+          className="h-7 w-7 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[#5B5CE6] hover:bg-[var(--bg-surface-hover)] transition-colors"
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleAlwaysOnTop}
+          title={isAlwaysOnTop ? '取消窗口置顶' : '窗口置顶'}
+          className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors ${
+            isAlwaysOnTop
+              ? 'text-[#5B5CE6] bg-[#5B5CE6]/12'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+          }`}
+        >
+          <Pin className="w-3.5 h-3.5" />
+        </button>
+
+        {hasPin && (
+          <button
+            type="button"
+            onClick={onLockApp}
+            title="立即锁定 MuseDesk (Ctrl+L)"
+            className="h-7 w-7 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
+          >
+            <Lock className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {updateDownloadedVersion && (
+          <button
+            type="button"
+            onClick={onInstallUpdate}
+            title={`v${updateDownloadedVersion} 已就绪，点击立即重启安装`}
+            className="h-7 px-2 rounded-lg inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-600 text-white hover:bg-emerald-500 transition-colors"
+          >
+            <ArrowUpCircle className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">重启升级</span>
+          </button>
+        )}
 
         {hasDownloads && (
           <button

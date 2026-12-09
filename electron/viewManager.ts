@@ -1,7 +1,9 @@
 import {
   BrowserWindow,
+  Notification,
   WebContentsView,
   app,
+  clipboard,
   nativeTheme,
   session,
   shell,
@@ -12,12 +14,28 @@ import type {
   Account,
   AccountDraft,
   AccountRuntimeState,
+  AccountTab,
   AppSettings,
   AppSnapshot,
   DownloadItem,
   StageBounds,
 } from '../src/types';
+import { showWebContextMenu } from './menu';
 import { ConfigStore } from './store';
+
+interface TabInstance {
+  id: string;
+  view: WebContentsView;
+  title: string;
+  url: string;
+  loading: boolean;
+  hadAuthenticatedPage: boolean;
+}
+
+interface AccountTabGroup {
+  tabs: TabInstance[];
+  activeTabId: string;
+}
 
 function cleanUserAgent(rawUa: string): string {
   return rawUa
@@ -36,24 +54,42 @@ function normalizeUrl(raw: string): string {
   return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
 }
 
+function isLoginPageUrl(url: string): boolean {
+  return /\/(login|signin|sign-in|auth\/login|passport)\b/i.test(url);
+}
+
 export class ViewManager {
   private mainWindow: BrowserWindow;
   private store: ConfigStore;
-  private views = new Map<string, WebContentsView>();
+  private accountTabs = new Map<string, AccountTabGroup>();
   private runtime = new Map<string, AccountRuntimeState>();
   private registeredSessions = new Set<string>();
+  private popoutWindows = new Set<BrowserWindow>();
   private stageBounds: StageBounds = { x: 0, y: 0, width: 0, height: 0 };
   private overlayVisible = false;
   private hibernateTimer: NodeJS.Timeout | null = null;
+  private metricsTimer: NodeJS.Timeout | null = null;
+  private cooldownTimer: NodeJS.Timeout | null = null;
   private onStateChanged?: () => void;
+  private getWindowFlags: () => {
+    isAlwaysOnTop: boolean;
+    isLocked: boolean;
+    micaActive: boolean;
+  };
 
   constructor(
     mainWindow: BrowserWindow,
     store: ConfigStore,
+    getWindowFlags: () => {
+      isAlwaysOnTop: boolean;
+      isLocked: boolean;
+      micaActive: boolean;
+    },
     onStateChanged?: () => void
   ) {
     this.mainWindow = mainWindow;
     this.store = store;
+    this.getWindowFlags = getWindowFlags;
     this.onStateChanged = onStateChanged;
 
     for (const acct of this.store.getAccounts()) {
@@ -61,6 +97,8 @@ export class ViewManager {
     }
 
     this.hibernateTimer = setInterval(() => this.runAutoHibernate(), 60_000);
+    this.metricsTimer = setInterval(() => this.refreshMemoryMetrics(), 5_000);
+    this.cooldownTimer = setInterval(() => this.checkCooldowns(), 15_000);
     nativeTheme.on('updated', () => this.emitSnapshot());
   }
 
@@ -73,6 +111,9 @@ export class ViewManager {
       canGoForward: false,
       hasUnread: false,
       lastActiveAt: Date.now(),
+      tabs: [],
+      activeTabId: null,
+      authExpired: false,
     };
   }
 
@@ -87,6 +128,31 @@ export class ViewManager {
       this.runtime.set(account.id, rt);
     }
     return rt;
+  }
+
+  private syncTabListToRuntime(accountId: string): void {
+    const rt = this.runtime.get(accountId);
+    const group = this.accountTabs.get(accountId);
+    if (!rt) return;
+    if (!group) {
+      rt.tabs = [];
+      rt.activeTabId = null;
+      return;
+    }
+    const serialized: AccountTab[] = group.tabs.map((t) => ({
+      id: t.id,
+      title: t.title,
+      url: t.url,
+      loading: t.loading,
+    }));
+    rt.tabs = serialized;
+    rt.activeTabId = group.activeTabId;
+  }
+
+  private getActiveTab(accountId: string): TabInstance | null {
+    const group = this.accountTabs.get(accountId);
+    if (!group || group.tabs.length === 0) return null;
+    return group.tabs.find((t) => t.id === group.activeTabId) ?? group.tabs[0];
   }
 
   private isAccountVisible(accountId: string): boolean {
@@ -125,7 +191,8 @@ export class ViewManager {
   private async applyProxyForAccount(account: Account): Promise<void> {
     const partition = this.getPartition(account.id);
     const ses = session.fromPartition(partition);
-    const effectiveProxy = account.proxyUrl.trim() || this.store.getSettings().globalProxyUrl.trim();
+    const effectiveProxy =
+      account.proxyUrl.trim() || this.store.getSettings().globalProxyUrl.trim();
     if (effectiveProxy) {
       await ses.setProxy({ proxyRules: effectiveProxy });
     } else {
@@ -196,6 +263,14 @@ export class ViewManager {
         sendAccel({ type: 'command-palette' });
       } else if (lower === 'f' && !input.shift) {
         sendAccel({ type: 'find' });
+      } else if (lower === 't' && !input.shift) {
+        sendAccel({ type: 'new-tab' });
+      } else if (lower === 'w' && !input.shift) {
+        sendAccel({ type: 'close-tab' });
+      } else if (lower === 'p' && !input.shift) {
+        sendAccel({ type: 'prompt-library' });
+      } else if (lower === 'l' && !input.shift) {
+        sendAccel({ type: 'lock-app' });
       } else if (input.key === '\\' && !input.shift) {
         sendAccel({ type: 'toggle-split' });
       } else if (lower === 'r' && !input.shift) {
@@ -218,22 +293,28 @@ export class ViewManager {
     });
   }
 
-  private configurePopupRouting(wc: Electron.WebContents, partition: string): void {
+  private configurePopupRouting(
+    wc: Electron.WebContents,
+    partition: string,
+    ownerWindow: BrowserWindow,
+    accountId: string
+  ): void {
     wc.setWindowOpenHandler(({ url }) => {
       if (url.startsWith('mailto:') || url.startsWith('tel:')) {
         void shell.openExternal(url);
         return { action: 'deny' };
       }
-      const isAuthLike = /oauth|login|signin|auth|accounts\.google|facebook|appleid|weixin|dingtalk|feishu/i.test(
-        url
-      );
+      const isAuthLike =
+        /oauth|login|signin|auth|accounts\.google|facebook|appleid|weixin|dingtalk|feishu/i.test(
+          url
+        );
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
           width: isAuthLike ? 540 : 1120,
           height: isAuthLike ? 720 : 780,
           autoHideMenuBar: true,
-          parent: this.mainWindow,
+          parent: ownerWindow,
           webPreferences: {
             partition,
             contextIsolation: true,
@@ -248,14 +329,11 @@ export class ViewManager {
       popupWindow.setMenuBarVisibility(false);
       const popWc = popupWindow.webContents;
       popWc.setUserAgent(cleanUserAgent(popWc.getUserAgent()));
-      this.configurePopupRouting(popWc, partition);
+      this.configurePopupRouting(popWc, partition, popupWindow, accountId);
     });
   }
 
-  private async ensureView(account: Account): Promise<WebContentsView> {
-    const existing = this.views.get(account.id);
-    if (existing) return existing;
-
+  private async spawnTabView(account: Account, targetUrl: string): Promise<TabInstance> {
     const partition = this.getPartition(account.id);
     this.ensureDownloadListener(account.id);
     await this.applyProxyForAccount(account);
@@ -270,54 +348,89 @@ export class ViewManager {
       },
     });
 
+    const tab: TabInstance = {
+      id: crypto.randomUUID(),
+      view,
+      title: account.name,
+      url: normalizeUrl(targetUrl),
+      loading: true,
+      hadAuthenticatedPage: false,
+    };
+
     const wc = view.webContents;
     wc.setUserAgent(cleanUserAgent(wc.getUserAgent()));
     wc.setAudioMuted(account.muted);
     wc.setZoomFactor(account.zoomFactor || 1);
 
-    this.configurePopupRouting(wc, partition);
+    this.configurePopupRouting(wc, partition, this.mainWindow, account.id);
     this.attachInputShortcuts(wc, account.id);
 
-    const rt = this.getOrInitRuntime(account);
-    rt.status = 'loading';
-    rt.errorMessage = undefined;
-    rt.lastActiveAt = Date.now();
+    wc.on('context-menu', (_e, params) => {
+      if (!this.mainWindow.isDestroyed()) {
+        showWebContextMenu(this.mainWindow, this, account.id, wc, params, true);
+      }
+    });
+
+    const isActiveTab = () => this.getActiveTab(account.id)?.id === tab.id;
 
     const syncNav = () => {
       if (wc.isDestroyed()) return;
-      const current = this.runtime.get(account.id);
-      if (!current) return;
-      current.currentUrl = wc.getURL() || current.currentUrl;
-      current.canGoBack = wc.navigationHistory.canGoBack();
-      current.canGoForward = wc.navigationHistory.canGoForward();
+      const currentUrl = wc.getURL() || tab.url;
+      tab.url = currentUrl;
+
+      const rt = this.runtime.get(account.id);
+      if (!rt) return;
+
+      if (currentUrl.startsWith('http')) {
+        if (isLoginPageUrl(currentUrl)) {
+          if (tab.hadAuthenticatedPage) {
+            rt.authExpired = true;
+          }
+        } else {
+          tab.hadAuthenticatedPage = true;
+          rt.authExpired = false;
+        }
+      }
+
+      if (isActiveTab()) {
+        rt.currentUrl = currentUrl;
+        rt.canGoBack = wc.navigationHistory.canGoBack();
+        rt.canGoForward = wc.navigationHistory.canGoForward();
+      }
+      this.syncTabListToRuntime(account.id);
       this.emitSnapshot();
     };
 
     wc.on('did-start-loading', () => {
-      const current = this.runtime.get(account.id);
-      if (!current) return;
-      current.status = 'loading';
-      current.errorMessage = undefined;
+      tab.loading = true;
+      const rt = this.runtime.get(account.id);
+      if (rt && isActiveTab()) {
+        rt.status = 'loading';
+        rt.errorMessage = undefined;
+      }
+      this.syncTabListToRuntime(account.id);
       this.emitSnapshot();
     });
 
     wc.on('did-stop-loading', () => {
-      const current = this.runtime.get(account.id);
-      if (!current) return;
-      if (current.status !== 'error') {
-        current.status = 'active';
+      tab.loading = false;
+      const rt = this.runtime.get(account.id);
+      if (rt && isActiveTab() && rt.status !== 'error') {
+        rt.status = 'active';
       }
       wc.setZoomFactor(this.store.getAccount(account.id)?.zoomFactor || 1);
       syncNav();
     });
 
     wc.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-      // -3 is ERR_ABORTED (e.g. redirect or user cancelled navigation)
       if (!isMainFrame || errorCode === -3) return;
-      const current = this.runtime.get(account.id);
-      if (!current) return;
-      current.status = 'error';
-      current.errorMessage = `${errorDescription} (${errorCode}) · ${validatedURL}`;
+      tab.loading = false;
+      const rt = this.runtime.get(account.id);
+      if (rt && isActiveTab()) {
+        rt.status = 'error';
+        rt.errorMessage = `${errorDescription} (${errorCode}) · ${validatedURL}`;
+      }
+      this.syncTabListToRuntime(account.id);
       this.emitSnapshot();
     });
 
@@ -325,17 +438,20 @@ export class ViewManager {
     wc.on('did-navigate-in-page', () => syncNav());
 
     wc.on('page-title-updated', (_event, title) => {
-      const current = this.runtime.get(account.id);
-      if (!current) return;
-      const changed = current.pageTitle !== title;
-      current.pageTitle = title;
+      const changed = tab.title !== title;
+      tab.title = title || account.name;
+      const rt = this.runtime.get(account.id);
+      if (rt && isActiveTab()) {
+        rt.pageTitle = tab.title;
+      }
       if (
         changed &&
         !this.isAccountVisible(account.id) &&
         !this.store.getSettings().muteNotifications
       ) {
-        current.hasUnread = true;
+        if (rt) rt.hasUnread = true;
       }
+      this.syncTabListToRuntime(account.id);
       this.emitSnapshot();
     });
 
@@ -363,11 +479,118 @@ export class ViewManager {
 
     view.setVisible(false);
     this.mainWindow.contentView.addChildView(view);
-    this.views.set(account.id, view);
+    void wc.loadURL(tab.url);
+    return tab;
+  }
 
-    void wc.loadURL(normalizeUrl(account.url));
+  private async ensureAccountHasTab(account: Account): Promise<TabInstance> {
+    const existingGroup = this.accountTabs.get(account.id);
+    if (existingGroup && existingGroup.tabs.length > 0) {
+      return (
+        existingGroup.tabs.find((t) => t.id === existingGroup.activeTabId) ??
+        existingGroup.tabs[0]
+      );
+    }
+
+    const rt = this.getOrInitRuntime(account);
+    rt.status = 'loading';
+    rt.errorMessage = undefined;
+    rt.lastActiveAt = Date.now();
+
+    const firstTab = await this.spawnTabView(account, account.url);
+    this.accountTabs.set(account.id, {
+      tabs: [firstTab],
+      activeTabId: firstTab.id,
+    });
+    this.syncTabListToRuntime(account.id);
     this.emitSnapshot();
-    return view;
+    return firstTab;
+  }
+
+  public async createTab(accountId?: string, url?: string): Promise<void> {
+    const targetId = accountId ?? this.getFocusedAccountId();
+    if (!targetId) return;
+    const account = this.store.getAccount(targetId);
+    if (!account) return;
+
+    const group = this.accountTabs.get(account.id);
+    if (!group || group.tabs.length === 0) {
+      await this.activateAccount(account.id);
+      if (url) {
+        const active = this.getActiveTab(account.id);
+        if (active && !active.view.webContents.isDestroyed()) {
+          void active.view.webContents.loadURL(normalizeUrl(url));
+        }
+      }
+      return;
+    }
+
+    const tab = await this.spawnTabView(account, url || account.url);
+    group.tabs.push(tab);
+    group.activeTabId = tab.id;
+
+    const rt = this.getOrInitRuntime(account);
+    rt.status = 'loading';
+    rt.currentUrl = tab.url;
+    rt.pageTitle = tab.title;
+    rt.canGoBack = false;
+    rt.canGoForward = false;
+    rt.errorMessage = undefined;
+    rt.lastActiveAt = Date.now();
+
+    this.syncTabListToRuntime(account.id);
+    this.syncLayout();
+    this.emitSnapshot();
+  }
+
+  public async switchTab(accountId: string, tabId: string): Promise<void> {
+    const group = this.accountTabs.get(accountId);
+    if (!group) return;
+    const target = group.tabs.find((t) => t.id === tabId);
+    if (!target) return;
+
+    group.activeTabId = target.id;
+    const rt = this.runtime.get(accountId);
+    if (rt && !target.view.webContents.isDestroyed()) {
+      const wc = target.view.webContents;
+      rt.status = target.loading ? 'loading' : 'active';
+      rt.currentUrl = wc.getURL() || target.url;
+      rt.pageTitle = target.title;
+      rt.canGoBack = wc.navigationHistory.canGoBack();
+      rt.canGoForward = wc.navigationHistory.canGoForward();
+      rt.errorMessage = undefined;
+      rt.lastActiveAt = Date.now();
+    }
+
+    this.syncTabListToRuntime(accountId);
+    this.syncLayout();
+    this.emitSnapshot();
+  }
+
+  public async closeTab(accountId: string, tabId: string): Promise<void> {
+    const group = this.accountTabs.get(accountId);
+    if (!group || group.tabs.length <= 1) return;
+
+    const idx = group.tabs.findIndex((t) => t.id === tabId);
+    if (idx === -1) return;
+    const [removed] = group.tabs.splice(idx, 1);
+
+    try {
+      this.mainWindow.contentView.removeChildView(removed.view);
+      if (!removed.view.webContents.isDestroyed()) {
+        removed.view.webContents.close();
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+
+    if (group.activeTabId === tabId) {
+      const next = group.tabs[Math.min(idx, group.tabs.length - 1)];
+      await this.switchTab(accountId, next.id);
+    } else {
+      this.syncTabListToRuntime(accountId);
+      this.emitSnapshot();
+    }
   }
 
   public syncLayout(): void {
@@ -376,25 +599,34 @@ export class ViewManager {
     const { x, y, width, height } = this.stageBounds;
     const canShow = !this.overlayVisible && width > 40 && height > 40;
 
-    for (const [id, view] of this.views.entries()) {
-      if (!canShow || !visibleIds.has(id)) {
-        view.setVisible(false);
-        continue;
-      }
-
-      if (split.enabled && split.primaryId && split.secondaryId && split.primaryId !== split.secondaryId) {
-        const dividerGap = 8;
-        const leftWidth = Math.max(160, Math.floor((width - dividerGap) * split.ratio));
-        const rightWidth = Math.max(160, width - dividerGap - leftWidth);
-        if (id === split.primaryId) {
-          view.setBounds({ x, y, width: leftWidth, height });
-        } else {
-          view.setBounds({ x: x + leftWidth + dividerGap, y, width: rightWidth, height });
+    for (const [acctId, group] of this.accountTabs.entries()) {
+      const acctVisible = canShow && visibleIds.has(acctId);
+      for (const tab of group.tabs) {
+        const isActiveTab = tab.id === group.activeTabId;
+        if (!acctVisible || !isActiveTab) {
+          tab.view.setVisible(false);
+          continue;
         }
-      } else {
-        view.setBounds({ x, y, width, height });
+
+        if (
+          split.enabled &&
+          split.primaryId &&
+          split.secondaryId &&
+          split.primaryId !== split.secondaryId
+        ) {
+          const dividerGap = 8;
+          const leftWidth = Math.max(160, Math.floor((width - dividerGap) * split.ratio));
+          const rightWidth = Math.max(160, width - dividerGap - leftWidth);
+          if (acctId === split.primaryId) {
+            tab.view.setBounds({ x, y, width: leftWidth, height });
+          } else {
+            tab.view.setBounds({ x: x + leftWidth + dividerGap, y, width: rightWidth, height });
+          }
+        } else {
+          tab.view.setBounds({ x, y, width, height });
+        }
+        tab.view.setVisible(true);
       }
-      view.setVisible(true);
     }
   }
 
@@ -413,13 +645,77 @@ export class ViewManager {
     this.syncLayout();
   }
 
+  public async captureStageSnapshot(): Promise<string | null> {
+    const focusedId = this.getFocusedAccountId();
+    if (!focusedId) return null;
+    const activeTab = this.getActiveTab(focusedId);
+    if (!activeTab || activeTab.view.webContents.isDestroyed()) return null;
+
+    try {
+      const img = await activeTab.view.webContents.capturePage();
+      if (img.isEmpty()) return null;
+      const resized = img.resize({ width: 960 });
+      const jpeg = resized.toJPEG(68);
+      return `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+    } catch {
+      return null;
+    }
+  }
+
+  public async popOutAccount(accountId: string): Promise<void> {
+    const account = this.store.getAccount(accountId);
+    if (!account) return;
+    const partition = this.getPartition(account.id);
+    this.ensureDownloadListener(account.id);
+    await this.applyProxyForAccount(account);
+
+    const activeTab = this.getActiveTab(accountId);
+    const targetUrl =
+      activeTab && !activeTab.view.webContents.isDestroyed()
+        ? activeTab.view.webContents.getURL() || account.url
+        : account.url;
+
+    const win = new BrowserWindow({
+      width: 1160,
+      height: 780,
+      title: `MuseDesk · ${account.name}`,
+      autoHideMenuBar: true,
+      webPreferences: {
+        partition,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: true,
+      },
+    });
+
+    const wc = win.webContents;
+    wc.setUserAgent(cleanUserAgent(wc.getUserAgent()));
+    wc.setAudioMuted(account.muted);
+    wc.setZoomFactor(account.zoomFactor || 1);
+    this.configurePopupRouting(wc, partition, win, account.id);
+
+    wc.on('context-menu', (_e, params) => {
+      if (!win.isDestroyed()) {
+        showWebContextMenu(win, this, account.id, wc, params, false);
+      }
+    });
+
+    this.popoutWindows.add(win);
+    win.on('closed', () => this.popoutWindows.delete(win));
+    void win.loadURL(normalizeUrl(targetUrl));
+  }
+
   public async activateAccount(id: string, pane?: 'primary' | 'secondary'): Promise<void> {
     const account = this.store.getAccount(id);
     if (!account) return;
 
     const split = this.store.getSplit();
     if (pane === 'secondary') {
-      const primaryId = split.primaryId && split.primaryId !== id ? split.primaryId : this.store.getAll().activeAccountId;
+      const primaryId =
+        split.primaryId && split.primaryId !== id
+          ? split.primaryId
+          : this.store.getAll().activeAccountId;
       this.store.updateSplit({
         enabled: true,
         primaryId: primaryId && primaryId !== id ? primaryId : id,
@@ -442,7 +738,7 @@ export class ViewManager {
     rt.hasUnread = false;
     rt.lastActiveAt = Date.now();
 
-    await this.ensureView(account);
+    await this.ensureAccountHasTab(account);
     this.syncLayout();
     this.emitSnapshot();
   }
@@ -480,8 +776,8 @@ export class ViewManager {
 
     const primaryAcct = this.store.getAccount(primaryId);
     const secondaryAcct = this.store.getAccount(candidateSecondary);
-    if (primaryAcct) await this.ensureView(primaryAcct);
-    if (secondaryAcct) await this.ensureView(secondaryAcct);
+    if (primaryAcct) await this.ensureAccountHasTab(primaryAcct);
+    if (secondaryAcct) await this.ensureAccountHasTab(secondaryAcct);
     this.syncLayout();
     this.emitSnapshot();
   }
@@ -506,17 +802,19 @@ export class ViewManager {
   }
 
   public hibernateAccount(id: string): void {
-    const view = this.views.get(id);
-    if (view) {
-      try {
-        this.mainWindow.contentView.removeChildView(view);
-        if (!view.webContents.isDestroyed()) {
-          view.webContents.close();
+    const group = this.accountTabs.get(id);
+    if (group) {
+      for (const tab of group.tabs) {
+        try {
+          this.mainWindow.contentView.removeChildView(tab.view);
+          if (!tab.view.webContents.isDestroyed()) {
+            tab.view.webContents.close();
+          }
+        } catch {
+          // Ignore cleanup errors during shutdown
         }
-      } catch {
-        // Ignore cleanup errors during shutdown
       }
-      this.views.delete(id);
+      this.accountTabs.delete(id);
     }
 
     const account = this.store.getAccount(id);
@@ -525,10 +823,12 @@ export class ViewManager {
       rt.status = 'sleeping';
       rt.canGoBack = false;
       rt.canGoForward = false;
+      rt.tabs = [];
+      rt.activeTabId = null;
+      rt.memoryMB = undefined;
       rt.errorMessage = undefined;
     }
 
-    // If hibernated account was visible in split, collapse split cleanly
     const split = this.store.getSplit();
     if (split.enabled && (split.primaryId === id || split.secondaryId === id)) {
       const survivor = split.primaryId === id ? split.secondaryId : split.primaryId;
@@ -545,7 +845,7 @@ export class ViewManager {
   public hibernateInactive(): void {
     const visible = new Set(this.getVisibleIds());
     for (const acct of this.store.getAccounts()) {
-      if (!visible.has(acct.id) && !acct.pinned && this.views.has(acct.id)) {
+      if (!visible.has(acct.id) && !acct.pinned && this.accountTabs.has(acct.id)) {
         this.hibernateAccount(acct.id);
       }
     }
@@ -557,10 +857,115 @@ export class ViewManager {
     const cutoff = Date.now() - minutes * 60_000;
     const visible = new Set(this.getVisibleIds());
     for (const acct of this.store.getAccounts()) {
-      if (visible.has(acct.id) || acct.pinned || !this.views.has(acct.id)) continue;
+      if (visible.has(acct.id) || acct.pinned || !this.accountTabs.has(acct.id)) continue;
       const rt = this.runtime.get(acct.id);
       if (rt && rt.lastActiveAt < cutoff) {
         this.hibernateAccount(acct.id);
+      }
+    }
+  }
+
+  private refreshMemoryMetrics(): void {
+    if (this.mainWindow.isDestroyed() || !this.mainWindow.isVisible()) return;
+    if (this.accountTabs.size === 0) return;
+
+    const metrics = app.getAppMetrics();
+    const pidMemoryMap = new Map<number, number>();
+    for (const proc of metrics) {
+      pidMemoryMap.set(proc.pid, Math.round(proc.memory.workingSetSize / 1024));
+    }
+
+    let changed = false;
+    for (const [acctId, group] of this.accountTabs.entries()) {
+      const seenPids = new Set<number>();
+      let totalMB = 0;
+      for (const tab of group.tabs) {
+        if (tab.view.webContents.isDestroyed()) continue;
+        const pid = tab.view.webContents.getOSProcessId();
+        if (pid > 0 && !seenPids.has(pid)) {
+          seenPids.add(pid);
+          totalMB += pidMemoryMap.get(pid) ?? 0;
+        }
+      }
+      const rt = this.runtime.get(acctId);
+      if (rt && totalMB > 0 && rt.memoryMB !== totalMB) {
+        rt.memoryMB = totalMB;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.emitSnapshot();
+    }
+  }
+
+  private checkCooldowns(): void {
+    const now = Date.now();
+    let updated = false;
+    for (const acct of this.store.getAccounts()) {
+      if (acct.cooldownUntil && acct.cooldownUntil <= now) {
+        this.store.updateAccount(acct.id, { cooldownUntil: null, cooldownLabel: '' });
+        updated = true;
+
+        if (Notification.isSupported()) {
+          const n = new Notification({
+            title: 'MuseDesk 额度恢复提醒',
+            body: `「${acct.name}」冷却倒计时已结束，点击切换回该账号`,
+          });
+          n.on('click', () => {
+            if (!this.mainWindow.isDestroyed()) {
+              if (this.mainWindow.isMinimized()) this.mainWindow.restore();
+              this.mainWindow.show();
+              this.mainWindow.focus();
+              void this.activateAccount(acct.id);
+            }
+          });
+          n.show();
+        }
+      }
+    }
+    if (updated) {
+      this.emitSnapshot();
+    }
+  }
+
+  public async setAccountCooldown(
+    accountId: string,
+    minutes: number | null,
+    label?: string
+  ): Promise<void> {
+    if (!minutes || minutes <= 0) {
+      this.store.updateAccount(accountId, { cooldownUntil: null, cooldownLabel: '' });
+    } else {
+      this.store.updateAccount(accountId, {
+        cooldownUntil: Date.now() + minutes * 60_000,
+        cooldownLabel: label ?? `${minutes} 分钟`,
+      });
+    }
+    this.emitSnapshot();
+  }
+
+  public async insertPrompt(content: string, broadcastSplit: boolean): Promise<void> {
+    if (!content) return;
+    clipboard.writeText(content);
+
+    const split = this.store.getSplit();
+    const targets: string[] = [];
+    if (broadcastSplit && split.enabled) {
+      if (split.primaryId) targets.push(split.primaryId);
+      if (split.secondaryId && split.secondaryId !== split.primaryId) {
+        targets.push(split.secondaryId);
+      }
+    } else {
+      const focused = this.getFocusedAccountId();
+      if (focused) targets.push(focused);
+    }
+
+    for (const acctId of targets) {
+      const tab = this.getActiveTab(acctId);
+      if (tab && !tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.focus();
+        await tab.view.webContents.insertText(content);
       }
     }
   }
@@ -571,9 +976,12 @@ export class ViewManager {
     const ses = session.fromPartition(this.getPartition(id));
     await ses.clearStorageData();
     await ses.clearCache();
-    const view = this.views.get(id);
-    if (view && !view.webContents.isDestroyed()) {
-      void view.webContents.loadURL(normalizeUrl(account.url));
+    const rt = this.runtime.get(id);
+    if (rt) rt.authExpired = false;
+    const activeTab = this.getActiveTab(id);
+    if (activeTab && !activeTab.view.webContents.isDestroyed()) {
+      activeTab.hadAuthenticatedPage = false;
+      void activeTab.view.webContents.loadURL(normalizeUrl(account.url));
     }
     this.emitSnapshot();
   }
@@ -594,19 +1002,25 @@ export class ViewManager {
     const updated = this.store.updateAccount(id, nextPatch);
     if (!updated || !prev) return;
 
-    const view = this.views.get(id);
-    if (view && !view.webContents.isDestroyed()) {
+    const group = this.accountTabs.get(id);
+    if (group) {
       if (prev.proxyUrl !== updated.proxyUrl) {
         await this.applyProxyForAccount(updated);
       }
-      if (prev.muted !== updated.muted) {
-        view.webContents.setAudioMuted(updated.muted);
-      }
-      if (prev.zoomFactor !== updated.zoomFactor) {
-        view.webContents.setZoomFactor(updated.zoomFactor || 1);
+      for (const tab of group.tabs) {
+        if (tab.view.webContents.isDestroyed()) continue;
+        if (prev.muted !== updated.muted) {
+          tab.view.webContents.setAudioMuted(updated.muted);
+        }
+        if (prev.zoomFactor !== updated.zoomFactor) {
+          tab.view.webContents.setZoomFactor(updated.zoomFactor || 1);
+        }
       }
       if (prev.url !== updated.url) {
-        void view.webContents.loadURL(updated.url);
+        const active = this.getActiveTab(id);
+        if (active && !active.view.webContents.isDestroyed()) {
+          void active.view.webContents.loadURL(updated.url);
+        }
       }
     }
     this.emitSnapshot();
@@ -633,9 +1047,9 @@ export class ViewManager {
   private resolveTargetView(accountId?: string): { id: string; view: WebContentsView } | null {
     const targetId = accountId ?? this.getFocusedAccountId();
     if (!targetId) return null;
-    const view = this.views.get(targetId);
-    if (!view || view.webContents.isDestroyed()) return null;
-    return { id: targetId, view };
+    const activeTab = this.getActiveTab(targetId);
+    if (!activeTab || activeTab.view.webContents.isDestroyed()) return null;
+    return { id: targetId, view: activeTab.view };
   }
 
   public goBack(accountId?: string): void {
@@ -670,9 +1084,9 @@ export class ViewManager {
     const targetId = accountId ?? this.getFocusedAccountId();
     if (!targetId) return;
     const normalized = normalizeUrl(url);
-    const view = this.views.get(targetId);
-    if (view && !view.webContents.isDestroyed()) {
-      void view.webContents.loadURL(normalized);
+    const activeTab = this.getActiveTab(targetId);
+    if (activeTab && !activeTab.view.webContents.isDestroyed()) {
+      void activeTab.view.webContents.loadURL(normalized);
     } else {
       this.store.updateAccount(targetId, { url: normalized });
       void this.activateAccount(targetId);
@@ -694,9 +1108,13 @@ export class ViewManager {
           : Math.max(0.5, Math.round((current - 0.1) * 10) / 10);
 
     this.store.updateAccount(targetId, { zoomFactor: next });
-    const view = this.views.get(targetId);
-    if (view && !view.webContents.isDestroyed()) {
-      view.webContents.setZoomFactor(next);
+    const group = this.accountTabs.get(targetId);
+    if (group) {
+      for (const tab of group.tabs) {
+        if (!tab.view.webContents.isDestroyed()) {
+          tab.view.webContents.setZoomFactor(next);
+        }
+      }
     }
     this.emitSnapshot();
   }
@@ -708,9 +1126,13 @@ export class ViewManager {
     if (!account) return;
     const nextMuted = !account.muted;
     this.store.updateAccount(targetId, { muted: nextMuted });
-    const view = this.views.get(targetId);
-    if (view && !view.webContents.isDestroyed()) {
-      view.webContents.setAudioMuted(nextMuted);
+    const group = this.accountTabs.get(targetId);
+    if (group) {
+      for (const tab of group.tabs) {
+        if (!tab.view.webContents.isDestroyed()) {
+          tab.view.webContents.setAudioMuted(nextMuted);
+        }
+      }
     }
     this.emitSnapshot();
   }
@@ -736,17 +1158,22 @@ export class ViewManager {
   }
 
   public stopFindInPage(): void {
-    for (const view of this.views.values()) {
-      if (!view.webContents.isDestroyed()) {
-        view.webContents.stopFindInPage('clearSelection');
+    for (const group of this.accountTabs.values()) {
+      for (const tab of group.tabs) {
+        if (!tab.view.webContents.isDestroyed()) {
+          tab.view.webContents.stopFindInPage('clearSelection');
+        }
       }
     }
   }
 
-  public async applyGlobalSettings(prevSettings: AppSettings, nextSettings: AppSettings): Promise<void> {
+  public async applyGlobalSettings(
+    prevSettings: AppSettings,
+    nextSettings: AppSettings
+  ): Promise<void> {
     if (prevSettings.globalProxyUrl !== nextSettings.globalProxyUrl) {
       for (const acct of this.store.getAccounts()) {
-        if (!acct.proxyUrl.trim() && this.views.has(acct.id)) {
+        if (!acct.proxyUrl.trim() && this.accountTabs.has(acct.id)) {
           await this.applyProxyForAccount(acct);
         }
       }
@@ -767,14 +1194,20 @@ export class ViewManager {
           : 'light'
         : all.settings.theme;
 
+    const flags = this.getWindowFlags();
+
     return {
       accounts: all.accounts,
       runtime: runtimeObj,
       settings: all.settings,
+      prompts: all.prompts,
       activeAccountId: all.activeAccountId,
       split: all.split,
       resolvedTheme,
       isMaximized: !this.mainWindow.isDestroyed() && this.mainWindow.isMaximized(),
+      isAlwaysOnTop: flags.isAlwaysOnTop,
+      isLocked: flags.isLocked,
+      micaActive: flags.micaActive,
       appVersion: app.getVersion(),
     };
   }
@@ -787,19 +1220,33 @@ export class ViewManager {
   }
 
   public dispose(): void {
-    if (this.hibernateTimer) {
-      clearInterval(this.hibernateTimer);
-      this.hibernateTimer = null;
-    }
-    for (const view of this.views.values()) {
-      try {
-        if (!view.webContents.isDestroyed()) {
-          view.webContents.close();
+    if (this.hibernateTimer) clearInterval(this.hibernateTimer);
+    if (this.metricsTimer) clearInterval(this.metricsTimer);
+    if (this.cooldownTimer) clearInterval(this.cooldownTimer);
+    this.hibernateTimer = null;
+    this.metricsTimer = null;
+    this.cooldownTimer = null;
+
+    for (const group of this.accountTabs.values()) {
+      for (const tab of group.tabs) {
+        try {
+          if (!tab.view.webContents.isDestroyed()) {
+            tab.view.webContents.close();
+          }
+        } catch {
+          // Ignore shutdown errors
         }
-      } catch {
-        // Ignore shutdown errors
       }
     }
-    this.views.clear();
+    this.accountTabs.clear();
+
+    for (const win of this.popoutWindows) {
+      try {
+        if (!win.isDestroyed()) win.close();
+      } catch {
+        // Ignore
+      }
+    }
+    this.popoutWindows.clear();
   }
 }

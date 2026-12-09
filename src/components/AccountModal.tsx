@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Pin, ShieldCheck, X } from 'lucide-react';
+import { Activity, Check, Pin, ShieldCheck, X } from 'lucide-react';
 import { ACCENT_LIST, URL_PRESETS } from '../constants';
-import type { AccentColorKey, Account, AccountDraft } from '../types';
+import type { AccentColorKey, Account, AccountDraft, ProxyTestResult } from '../types';
 
 interface AccountModalProps {
   open: boolean;
@@ -26,9 +26,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [proxyUrl, setProxyUrl] = useState('');
   const [pinned, setPinned] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [testingProxy, setTestingProxy] = useState(false);
+  const [proxyResult, setProxyResult] = useState<ProxyTestResult | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setProxyResult(null);
     if (editingAccount) {
       setName(editingAccount.name);
       setUrl(editingAccount.url);
@@ -67,6 +70,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           pinned,
           zoomFactor: editingAccount?.zoomFactor ?? 1,
           muted: editingAccount?.muted ?? false,
+          cooldownUntil: editingAccount?.cooldownUntil ?? null,
+          cooldownLabel: editingAccount?.cooldownLabel ?? '',
         },
         editingAccount?.id
       );
@@ -214,16 +219,49 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1.5">
-                独立代理（可选）
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[12px] font-medium text-[var(--text-secondary)]">
+                  独立代理（可选）
+                </label>
+                <button
+                  type="button"
+                  disabled={testingProxy}
+                  onClick={async () => {
+                    setTestingProxy(true);
+                    try {
+                      const res = await window.museDesk.testProxy(proxyUrl);
+                      setProxyResult(res);
+                    } finally {
+                      setTestingProxy(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#5B5CE6] hover:underline disabled:opacity-50"
+                >
+                  <Activity className="w-3 h-3" />
+                  {testingProxy ? '测速中…' : '测速'}
+                </button>
+              </div>
               <input
                 type="text"
                 value={proxyUrl}
-                onChange={(e) => setProxyUrl(e.target.value)}
+                onChange={(e) => {
+                  setProxyUrl(e.target.value);
+                  setProxyResult(null);
+                }}
                 placeholder="http://127.0.0.1:7890"
                 className="w-full h-9 px-3 rounded-xl bg-[var(--bg-pill)] border border-transparent focus:border-[#5B5CE6]/50 focus:bg-[var(--bg-surface)] text-[12.5px] text-[var(--text-primary)] outline-none select-text transition-all"
               />
+              {proxyResult && (
+                <p
+                  className={`text-[10.5px] mt-1 ${
+                    proxyResult.ok ? 'text-emerald-600' : 'text-rose-500'
+                  }`}
+                >
+                  {proxyResult.ok
+                    ? `✓ ${proxyResult.latencyMs}ms${proxyResult.region ? ` · ${proxyResult.region}` : ''}${proxyResult.ip ? ` (${proxyResult.ip})` : ''}`
+                    : `✗ ${proxyResult.error || '连接失败'}`}
+                </p>
+              )}
             </div>
           </div>
 

@@ -1,4 +1,10 @@
-import { BrowserWindow, Menu, clipboard, dialog } from 'electron';
+import {
+  BrowserWindow,
+  Menu,
+  clipboard,
+  dialog,
+  shell,
+} from 'electron';
 import type { ConfigStore } from './store';
 import type { ViewManager } from './viewManager';
 
@@ -15,6 +21,10 @@ export function showAccountContextMenu(
   const isSleeping = !runtime || runtime.status === 'sleeping';
   const isSecondary = split.enabled && split.secondaryId === accountId;
 
+  const setCooldown = (minutes: number | null, label?: string) => {
+    void viewManager.setAccountCooldown(accountId, minutes, label);
+  };
+
   const template: Electron.MenuItemConstructorOptions[] = [
     {
       label: isSecondary ? '关闭右侧分屏' : '在右侧分屏打开',
@@ -26,6 +36,14 @@ export function showAccountContextMenu(
           void viewManager.setSplitEnabled(true, accountId);
         }
       },
+    },
+    {
+      label: '在独立窗口打开（副屏）',
+      click: () => void viewManager.popOutAccount(accountId),
+    },
+    {
+      label: '新建子标签页 (Ctrl+T)',
+      click: () => void viewManager.createTab(accountId),
     },
     { type: 'separator' },
     {
@@ -43,6 +61,21 @@ export function showAccountContextMenu(
     {
       label: account.pinned ? '取消防休眠置顶' : '置顶防休眠',
       click: () => void viewManager.updateAccount(accountId, { pinned: !account.pinned }),
+    },
+    {
+      label: '额度冷却倒计时',
+      submenu: [
+        { label: '30 分钟后提醒', click: () => setCooldown(30, '30 分钟冷却') },
+        { label: '1 小时后提醒', click: () => setCooldown(60, '1 小时冷却') },
+        { label: '3 小时后提醒', click: () => setCooldown(180, '3 小时冷却') },
+        { label: '5 小时后提醒', click: () => setCooldown(300, '5 小时冷却') },
+        { type: 'separator' },
+        {
+          label: '清除倒计时',
+          enabled: Boolean(account.cooldownUntil),
+          click: () => setCooldown(null),
+        },
+      ],
     },
     {
       label: isSleeping ? '唤醒账号' : '休眠释放内存',
@@ -117,14 +150,107 @@ export function showAccountContextMenu(
   menu.popup({ window: mainWindow });
 }
 
+export function showWebContextMenu(
+  ownerWindow: BrowserWindow,
+  viewManager: ViewManager,
+  accountId: string,
+  wc: Electron.WebContents,
+  params: Electron.ContextMenuParams,
+  allowSplitAndSubtab: boolean
+): void {
+  const items: Electron.MenuItemConstructorOptions[] = [];
+
+  if (params.isEditable) {
+    items.push(
+      { label: '撤销', role: 'undo', enabled: params.editFlags.canUndo },
+      { label: '重做', role: 'redo', enabled: params.editFlags.canRedo },
+      { type: 'separator' },
+      { label: '剪切', role: 'cut', enabled: params.editFlags.canCut },
+      { label: '复制', role: 'copy', enabled: params.editFlags.canCopy },
+      { label: '粘贴', role: 'paste', enabled: params.editFlags.canPaste },
+      { label: '全选', role: 'selectAll' }
+    );
+  } else if (params.selectionText) {
+    items.push(
+      { label: '复制选中文本', role: 'copy' },
+      { type: 'separator' }
+    );
+  }
+
+  if (params.linkURL) {
+    if (allowSplitAndSubtab) {
+      items.push({
+        label: '在当前账号新标签页打开链接',
+        click: () => void viewManager.createTab(accountId, params.linkURL),
+      });
+    }
+    items.push(
+      {
+        label: '在系统默认浏览器中打开链接',
+        click: () => void shell.openExternal(params.linkURL),
+      },
+      {
+        label: '复制链接地址',
+        click: () => clipboard.writeText(params.linkURL),
+      },
+      { type: 'separator' }
+    );
+  }
+
+  if (params.mediaType === 'image' && params.srcURL) {
+    items.push(
+      {
+        label: '复制图片',
+        click: () => wc.copyImageAt(params.x, params.y),
+      },
+      {
+        label: '图片另存为…',
+        click: () => wc.downloadURL(params.srcURL),
+      },
+      {
+        label: '复制图片地址',
+        click: () => clipboard.writeText(params.srcURL),
+      },
+      { type: 'separator' }
+    );
+  }
+
+  items.push(
+    {
+      label: '后退',
+      enabled: wc.navigationHistory.canGoBack(),
+      click: () => wc.navigationHistory.goBack(),
+    },
+    {
+      label: '前进',
+      enabled: wc.navigationHistory.canGoForward(),
+      click: () => wc.navigationHistory.goForward(),
+    },
+    {
+      label: '重新加载页面',
+      click: () => wc.reload(),
+    },
+    { type: 'separator' },
+    {
+      label: '检查元素',
+      click: () => wc.inspectElement(params.x, params.y),
+    }
+  );
+
+  const menu = Menu.buildFromTemplate(items);
+  menu.popup({ window: ownerWindow });
+}
+
 export function buildTrayMenu(
   mainWindow: BrowserWindow,
   store: ConfigStore,
   viewManager: ViewManager,
+  onLockApp: () => void,
   onQuit: () => void
 ): Menu {
   const accounts = store.getAccounts();
   const activeId = store.getAll().activeAccountId;
+  const hasPin = Boolean(store.getSettings().pinHash);
 
   const accountItems: Electron.MenuItemConstructorOptions[] = accounts.map((acct) => ({
     label: acct.name,
@@ -156,6 +282,14 @@ export function buildTrayMenu(
       label: '休眠所有后台账号',
       click: () => viewManager.hibernateInactive(),
     },
+    ...(hasPin
+      ? [
+          {
+            label: '立即锁定应用',
+            click: onLockApp,
+          },
+        ]
+      : []),
     {
       label: '检查更新…',
       click: () => {

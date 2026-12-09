@@ -3,10 +3,14 @@ import { AccountModal } from './components/AccountModal';
 import { CommandPalette } from './components/CommandPalette';
 import { DownloadBar } from './components/DownloadBar';
 import { FindBar } from './components/FindBar';
+import { LockScreen } from './components/LockScreen';
+import { PromptModal } from './components/PromptModal';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { StagePlaceholder } from './components/StagePlaceholder';
+import { TabStrip } from './components/TabStrip';
 import { TitleBar } from './components/TitleBar';
+import { ACCENT_PALETTES } from './constants';
 import type {
   AcceleratorCommand,
   Account,
@@ -29,9 +33,11 @@ export const App: React.FC = () => {
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [promptModalOpen, setPromptModalOpen] = useState(false);
+  const [backdropImage, setBackdropImage] = useState<string | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
-    currentVersion: '1.0.1',
+    currentVersion: '1.1.0',
     canAutoInstall: false,
   });
 
@@ -39,17 +45,34 @@ export const App: React.FC = () => {
   const snapshotRef = useRef<AppSnapshot | null>(null);
   snapshotRef.current = snapshot;
 
-  // Apply resolved theme attribute to root element
+  const anyOverlayOpen =
+    accountModalOpen || settingsModalOpen || commandPaletteOpen || promptModalOpen;
+
+  // Apply resolved theme and Mica attributes to root element
   useEffect(() => {
     if (!snapshot) return;
     document.documentElement.setAttribute('data-theme', snapshot.resolvedTheme);
-  }, [snapshot?.resolvedTheme]);
+    document.documentElement.setAttribute('data-mica', snapshot.micaActive ? 'true' : 'false');
+  }, [snapshot?.resolvedTheme, snapshot?.micaActive]);
 
-  // Toggle native WebContentsView visibility when any modal overlay is open
+  // Toggle native WebContentsView visibility when any modal overlay or lock screen is open
   useEffect(() => {
-    const hasOverlay = accountModalOpen || settingsModalOpen || commandPaletteOpen;
+    const hasOverlay = anyOverlayOpen || Boolean(snapshot?.isLocked);
     window.museDesk.setOverlayVisible(hasOverlay);
-  }, [accountModalOpen, settingsModalOpen, commandPaletteOpen]);
+    if (!hasOverlay) {
+      setBackdropImage(null);
+    }
+  }, [anyOverlayOpen, snapshot?.isLocked]);
+
+  const openModalWithBackdrop = useCallback(async (opener: () => void) => {
+    try {
+      const img = await window.museDesk.captureStageSnapshot();
+      if (img) setBackdropImage(img);
+    } catch {
+      // Proceed cleanly without backdrop if capture fails
+    }
+    opener();
+  }, []);
 
   const handleAccelerator = useCallback((cmd: AcceleratorCommand) => {
     const snap = snapshotRef.current;
@@ -71,7 +94,11 @@ export const App: React.FC = () => {
         break;
       }
       case 'command-palette':
-        setCommandPaletteOpen((v) => !v);
+        if (commandPaletteOpen) {
+          setCommandPaletteOpen(false);
+        } else {
+          void openModalWithBackdrop(() => setCommandPaletteOpen(true));
+        }
         break;
       case 'find':
         setFindOpen((v) => !v);
@@ -93,13 +120,40 @@ export const App: React.FC = () => {
         break;
       case 'new-account':
         setEditingAccount(null);
-        setAccountModalOpen(true);
+        void openModalWithBackdrop(() => setAccountModalOpen(true));
         break;
       case 'open-settings':
-        setSettingsModalOpen(true);
+        void openModalWithBackdrop(() => setSettingsModalOpen(true));
+        break;
+      case 'new-tab':
+        void window.museDesk.createTab();
+        break;
+      case 'close-tab': {
+        const focusedId = snap.split.enabled
+          ? snap.split.focusedPane === 'secondary' && snap.split.secondaryId
+            ? snap.split.secondaryId
+            : snap.split.primaryId
+          : snap.activeAccountId;
+        const rt = focusedId ? snap.runtime[focusedId] : undefined;
+        if (focusedId && rt?.activeTabId && rt.tabs.length > 1) {
+          void window.museDesk.closeTab(focusedId, rt.activeTabId);
+        }
+        break;
+      }
+      case 'prompt-library':
+        if (promptModalOpen) {
+          setPromptModalOpen(false);
+        } else {
+          void openModalWithBackdrop(() => setPromptModalOpen(true));
+        }
+        break;
+      case 'lock-app':
+        if (snap.settings.pinHash) {
+          window.museDesk.lockApp();
+        }
         break;
     }
-  }, []);
+  }, [commandPaletteOpen, promptModalOpen, openModalWithBackdrop]);
 
   // Subscribe to Electron IPC events
   useEffect(() => {
@@ -127,14 +181,14 @@ export const App: React.FC = () => {
       if (evt.action === 'edit' && evt.accountId && snap) {
         const acct = snap.accounts.find((a) => a.id === evt.accountId) ?? null;
         setEditingAccount(acct);
-        setAccountModalOpen(true);
+        void openModalWithBackdrop(() => setAccountModalOpen(true));
       } else if (evt.action === 'new-account') {
         setEditingAccount(null);
-        setAccountModalOpen(true);
+        void openModalWithBackdrop(() => setAccountModalOpen(true));
       } else if (evt.action === 'open-settings') {
-        setSettingsModalOpen(true);
+        void openModalWithBackdrop(() => setSettingsModalOpen(true));
       } else if (evt.action === 'check-updates') {
-        setSettingsModalOpen(true);
+        void openModalWithBackdrop(() => setSettingsModalOpen(true));
         void window.museDesk.checkForUpdates();
       }
     });
@@ -148,7 +202,7 @@ export const App: React.FC = () => {
       unsubContext();
       unsubFind();
     };
-  }, [handleAccelerator]);
+  }, [handleAccelerator, openModalWithBackdrop]);
 
   // Renderer-level keyboard shortcuts (for when focus is inside the shell UI)
   useEffect(() => {
@@ -172,6 +226,18 @@ export const App: React.FC = () => {
       } else if (lower === 'f' && !e.shiftKey) {
         e.preventDefault();
         handleAccelerator({ type: 'find' });
+      } else if (lower === 't' && !e.shiftKey) {
+        e.preventDefault();
+        handleAccelerator({ type: 'new-tab' });
+      } else if (lower === 'w' && !e.shiftKey) {
+        e.preventDefault();
+        handleAccelerator({ type: 'close-tab' });
+      } else if (lower === 'p' && !e.shiftKey) {
+        e.preventDefault();
+        handleAccelerator({ type: 'prompt-library' });
+      } else if (lower === 'l' && !e.shiftKey) {
+        e.preventDefault();
+        handleAccelerator({ type: 'lock-app' });
       } else if (e.key === '\\' && !e.shiftKey) {
         e.preventDefault();
         handleAccelerator({ type: 'toggle-split' });
@@ -224,7 +290,17 @@ export const App: React.FC = () => {
       ro.disconnect();
       window.removeEventListener('resize', sendBounds);
     };
-  }, [snapshot !== null, findOpen, downloadsOpen, downloads.length, snapshot?.settings.sidebarCollapsed]);
+  }, [
+    snapshot !== null,
+    findOpen,
+    downloadsOpen,
+    downloads.length,
+    snapshot?.settings.sidebarCollapsed,
+    snapshot?.activeAccountId,
+    snapshot?.split.enabled,
+    snapshot?.split.focusedPane,
+    snapshot?.runtime,
+  ]);
 
   const focusedAccount = useMemo(() => {
     if (!snapshot) return null;
@@ -238,6 +314,14 @@ export const App: React.FC = () => {
 
   const focusedRuntime =
     focusedAccount && snapshot ? snapshot.runtime[focusedAccount.id] ?? null : null;
+
+  const totalMemoryMB = useMemo(() => {
+    if (!snapshot) return 0;
+    return Object.values(snapshot.runtime).reduce(
+      (sum, rt) => sum + (rt.memoryMB ?? 0),
+      0
+    );
+  }, [snapshot]);
 
   if (!snapshot) {
     return (
@@ -274,6 +358,11 @@ export const App: React.FC = () => {
         sidebarCollapsed={snapshot.settings.sidebarCollapsed}
         split={snapshot.split}
         isMaximized={snapshot.isMaximized}
+        isAlwaysOnTop={snapshot.isAlwaysOnTop}
+        hasPin={Boolean(snapshot.settings.pinHash)}
+        updateDownloadedVersion={
+          updateState.status === 'downloaded' ? updateState.latestVersion : undefined
+        }
         hasDownloads={downloads.length > 0}
         downloadsOpen={downloadsOpen}
         findOpen={findOpen}
@@ -284,10 +373,19 @@ export const App: React.FC = () => {
         }
         onToggleFind={() => setFindOpen((v) => !v)}
         onToggleDownloads={() => setDownloadsOpen((v) => !v)}
-        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onOpenCommandPalette={() =>
+          void openModalWithBackdrop(() => setCommandPaletteOpen(true))
+        }
         onToggleSplit={(secondaryId) =>
           void window.museDesk.setSplitEnabled(!snapshot.split.enabled, secondaryId)
         }
+        onCreateTab={() => void window.museDesk.createTab()}
+        onOpenPromptLibrary={() =>
+          void openModalWithBackdrop(() => setPromptModalOpen(true))
+        }
+        onToggleAlwaysOnTop={() => void window.museDesk.toggleAlwaysOnTop()}
+        onLockApp={() => window.museDesk.lockApp()}
+        onInstallUpdate={() => window.museDesk.installUpdate()}
       />
 
       <div className="flex-1 min-h-0 flex pr-3 pb-3 gap-1">
@@ -305,13 +403,31 @@ export const App: React.FC = () => {
           onReorderAccounts={(orderedIds) => void window.museDesk.reorderAccounts(orderedIds)}
           onAddAccount={() => {
             setEditingAccount(null);
-            setAccountModalOpen(true);
+            void openModalWithBackdrop(() => setAccountModalOpen(true));
           }}
           onCycleTheme={cycleTheme}
-          onOpenSettings={() => setSettingsModalOpen(true)}
+          onOpenSettings={() =>
+            void openModalWithBackdrop(() => setSettingsModalOpen(true))
+          }
         />
 
         <main className="flex-1 min-w-0 min-h-0 flex flex-col">
+          {focusedAccount && focusedRuntime && (
+            <TabStrip
+              accountId={focusedAccount.id}
+              tabs={focusedRuntime.tabs}
+              activeTabId={focusedRuntime.activeTabId}
+              accentHex={ACCENT_PALETTES[focusedAccount.color].hex}
+              onSwitchTab={(acctId, tabId) =>
+                void window.museDesk.switchTab(acctId, tabId)
+              }
+              onCloseTab={(acctId, tabId) =>
+                void window.museDesk.closeTab(acctId, tabId)
+              }
+              onCreateTab={(acctId) => void window.museDesk.createTab(acctId)}
+            />
+          )}
+
           <FindBar
             open={findOpen}
             matchInfo={findMatchInfo}
@@ -323,10 +439,12 @@ export const App: React.FC = () => {
             activeAccount={focusedAccount}
             activeRuntime={focusedRuntime}
             split={snapshot.split}
+            backdropImage={backdropImage}
+            overlayActive={anyOverlayOpen || snapshot.isLocked}
             stageRef={stageRef}
             onAddAccount={() => {
               setEditingAccount(null);
-              setAccountModalOpen(true);
+              void openModalWithBackdrop(() => setAccountModalOpen(true));
             }}
             onRetry={(accountId) => window.museDesk.reload(accountId, false)}
             onUpdateSplitRatio={(ratio) => void window.museDesk.setSplitRatio(ratio)}
@@ -359,6 +477,7 @@ export const App: React.FC = () => {
         open={settingsModalOpen}
         settings={snapshot.settings}
         appVersion={snapshot.appVersion}
+        totalMemoryMB={totalMemoryMB}
         updateState={updateState}
         onClose={() => setSettingsModalOpen(false)}
         onUpdateSettings={handleUpdateSettings}
@@ -370,24 +489,56 @@ export const App: React.FC = () => {
         onInstallUpdate={() => window.museDesk.installUpdate()}
       />
 
+      <PromptModal
+        open={promptModalOpen}
+        prompts={snapshot.prompts}
+        split={snapshot.split}
+        hasActiveAccount={Boolean(focusedAccount)}
+        onClose={() => setPromptModalOpen(false)}
+        onSavePrompt={(snippet) => window.museDesk.savePrompt(snippet)}
+        onDeletePrompt={(id) => window.museDesk.deletePrompt(id)}
+        onInsertPrompt={(content, broadcastSplit) =>
+          window.museDesk.insertPrompt(content, broadcastSplit)
+        }
+      />
+
       <CommandPalette
         open={commandPaletteOpen}
         accounts={snapshot.accounts}
         split={snapshot.split}
+        hasFocusedAccount={Boolean(focusedAccount)}
+        hasPin={Boolean(snapshot.settings.pinHash)}
+        isAlwaysOnTop={snapshot.isAlwaysOnTop}
         onClose={() => setCommandPaletteOpen(false)}
         onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
         onOpenInSplit={(id) => void window.museDesk.setSplitEnabled(true, id)}
         onAddAccount={() => {
           setEditingAccount(null);
-          setAccountModalOpen(true);
+          void openModalWithBackdrop(() => setAccountModalOpen(true));
         }}
+        onCreateTab={() => void window.museDesk.createTab()}
+        onOpenPromptLibrary={() =>
+          void openModalWithBackdrop(() => setPromptModalOpen(true))
+        }
+        onToggleAlwaysOnTop={() => void window.museDesk.toggleAlwaysOnTop()}
+        onPopOutFocused={() => {
+          if (focusedAccount) void window.museDesk.popOutAccount(focusedAccount.id);
+        }}
+        onLockApp={() => window.museDesk.lockApp()}
         onHibernateInactive={() => void window.museDesk.hibernateInactive()}
         onCycleTheme={cycleTheme}
-        onOpenSettings={() => setSettingsModalOpen(true)}
+        onOpenSettings={() =>
+          void openModalWithBackdrop(() => setSettingsModalOpen(true))
+        }
         onCheckUpdates={() => {
-          setSettingsModalOpen(true);
+          void openModalWithBackdrop(() => setSettingsModalOpen(true));
           void window.museDesk.checkForUpdates();
         }}
+      />
+
+      <LockScreen
+        open={snapshot.isLocked}
+        onUnlock={(pin) => window.museDesk.unlockApp(pin)}
       />
     </div>
   );

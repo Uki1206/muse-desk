@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Columns2,
+  ExternalLink,
+  Lock,
   MoonStar,
+  Pin,
   Plus,
   RefreshCw,
   Search,
   Settings,
+  Sparkles,
   SunMoon,
 } from 'lucide-react';
 import { ACCENT_PALETTES } from '../constants';
@@ -25,10 +29,18 @@ interface CommandPaletteProps {
   open: boolean;
   accounts: Account[];
   split: SplitState;
+  hasFocusedAccount: boolean;
+  hasPin: boolean;
+  isAlwaysOnTop: boolean;
   onClose: () => void;
   onSelectAccount: (id: string) => void;
   onOpenInSplit: (id: string) => void;
   onAddAccount: () => void;
+  onCreateTab: () => void;
+  onOpenPromptLibrary: () => void;
+  onToggleAlwaysOnTop: () => void;
+  onPopOutFocused: () => void;
+  onLockApp: () => void;
   onHibernateInactive: () => void;
   onCycleTheme: () => void;
   onOpenSettings: () => void;
@@ -39,10 +51,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
   accounts,
   split,
+  hasFocusedAccount,
+  hasPin,
+  isAlwaysOnTop,
   onClose,
   onSelectAccount,
   onOpenInSplit,
   onAddAccount,
+  onCreateTab,
+  onOpenPromptLibrary,
+  onToggleAlwaysOnTop,
+  onPopOutFocused,
+  onLockApp,
   onHibernateInactive,
   onCycleTheme,
   onOpenSettings,
@@ -80,6 +100,30 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         : [];
 
     const actions: CommandItem[] = [
+      ...(hasFocusedAccount
+        ? [
+            {
+              id: 'action-new-tab',
+              label: '为当前账号新建子标签页',
+              badge: 'Ctrl+T',
+              icon: <Plus className="w-3.5 h-3.5 text-[#5B5CE6]" />,
+              run: onCreateTab,
+            },
+            {
+              id: 'action-popout',
+              label: '在独立窗口中弹出当前账号（副屏）',
+              icon: <ExternalLink className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+              run: onPopOutFocused,
+            },
+          ]
+        : []),
+      {
+        id: 'action-prompts',
+        label: '打开常用提示词库',
+        badge: 'Ctrl+P',
+        icon: <Sparkles className="w-3.5 h-3.5 text-[#5B5CE6]" />,
+        run: onOpenPromptLibrary,
+      },
       {
         id: 'action-add',
         label: '添加新的 Muse 账号',
@@ -87,6 +131,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         icon: <Plus className="w-3.5 h-3.5 text-[#5B5CE6]" />,
         run: onAddAccount,
       },
+      {
+        id: 'action-top',
+        label: isAlwaysOnTop ? '取消窗口置顶' : '将 MuseDesk 窗口置顶',
+        icon: <Pin className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+        run: onToggleAlwaysOnTop,
+      },
+      ...(hasPin
+        ? [
+            {
+              id: 'action-lock',
+              label: '立即锁定应用',
+              badge: 'Ctrl+L',
+              icon: <Lock className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+              run: onLockApp,
+            },
+          ]
+        : []),
       {
         id: 'action-hibernate',
         label: '休眠所有后台账号（释放内存）',
@@ -130,6 +191,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onSelectAccount,
     onOpenInSplit,
     onAddAccount,
+    hasFocusedAccount,
+    hasPin,
+    isAlwaysOnTop,
+    onCreateTab,
+    onOpenPromptLibrary,
+    onToggleAlwaysOnTop,
+    onPopOutFocused,
+    onLockApp,
     onHibernateInactive,
     onCycleTheme,
     onOpenSettings,

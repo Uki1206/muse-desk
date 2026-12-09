@@ -21,10 +21,19 @@ export interface Account {
   proxyUrl: string;
   zoomFactor: number;
   muted: boolean;
+  cooldownUntil?: number | null;
+  cooldownLabel?: string;
   createdAt: number;
 }
 
 export type AccountDraft = Omit<Account, 'id' | 'createdAt'>;
+
+export interface AccountTab {
+  id: string;
+  title: string;
+  url: string;
+  loading: boolean;
+}
 
 export interface AccountRuntimeState {
   status: 'sleeping' | 'loading' | 'active' | 'error';
@@ -34,7 +43,18 @@ export interface AccountRuntimeState {
   canGoForward: boolean;
   hasUnread: boolean;
   lastActiveAt: number;
+  tabs: AccountTab[];
+  activeTabId: string | null;
+  memoryMB?: number;
+  authExpired: boolean;
   errorMessage?: string;
+}
+
+export interface PromptSnippet {
+  id: string;
+  title: string;
+  content: string;
+  updatedAt: number;
 }
 
 export interface AppSettings {
@@ -47,6 +67,9 @@ export interface AppSettings {
   globalShortcut: string;
   muteNotifications: boolean;
   autoCheckUpdates: boolean;
+  enableMica: boolean;
+  pinHash: string;
+  autoLockMinutes: number;
 }
 
 export interface SplitState {
@@ -86,11 +109,23 @@ export interface AppSnapshot {
   accounts: Account[];
   runtime: Record<string, AccountRuntimeState>;
   settings: AppSettings;
+  prompts: PromptSnippet[];
   activeAccountId: string | null;
   split: SplitState;
   resolvedTheme: 'light' | 'dark';
   isMaximized: boolean;
+  isAlwaysOnTop: boolean;
+  isLocked: boolean;
+  micaActive: boolean;
   appVersion: string;
+}
+
+export interface ProxyTestResult {
+  ok: boolean;
+  latencyMs?: number;
+  ip?: string;
+  region?: string;
+  error?: string;
 }
 
 export interface UpdateState {
@@ -122,7 +157,11 @@ export type AcceleratorCommand =
   | { type: 'reload' }
   | { type: 'zoom'; mode: 'in' | 'out' | 'reset' }
   | { type: 'new-account' }
-  | { type: 'open-settings' };
+  | { type: 'open-settings' }
+  | { type: 'new-tab' }
+  | { type: 'close-tab' }
+  | { type: 'prompt-library' }
+  | { type: 'lock-app' };
 
 export interface ContextActionEvent {
   action: 'edit' | 'new-account' | 'open-settings' | 'check-updates';
@@ -146,6 +185,31 @@ export interface MuseDeskAPI {
 
   setStageBounds: (bounds: StageBounds) => void;
   setOverlayVisible: (visible: boolean) => void;
+  captureStageSnapshot: () => Promise<string | null>;
+
+  createTab: (accountId?: string, url?: string) => Promise<void>;
+  switchTab: (accountId: string, tabId: string) => Promise<void>;
+  closeTab: (accountId: string, tabId: string) => Promise<void>;
+
+  toggleAlwaysOnTop: () => Promise<boolean>;
+  popOutAccount: (accountId: string) => Promise<void>;
+  setAccountCooldown: (accountId: string, minutes: number | null, label?: string) => Promise<void>;
+
+  savePrompt: (
+    snippet: Omit<PromptSnippet, 'id' | 'updatedAt'> & { id?: string }
+  ) => Promise<PromptSnippet>;
+  deletePrompt: (id: string) => Promise<void>;
+  insertPrompt: (content: string, broadcastSplit: boolean) => Promise<void>;
+
+  testProxy: (proxyUrl: string) => Promise<ProxyTestResult>;
+
+  setPin: (pin: string) => Promise<void>;
+  clearPin: () => Promise<void>;
+  lockApp: () => void;
+  unlockApp: (pin: string) => Promise<boolean>;
+
+  backupEnvironment: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+  restoreEnvironment: () => Promise<{ ok: boolean; error?: string }>;
 
   goBack: (accountId?: string) => void;
   goForward: (accountId?: string) => void;

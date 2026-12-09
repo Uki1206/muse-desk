@@ -1,20 +1,25 @@
 import React, { useRef, useState } from 'react';
 import {
+  Activity,
+  Archive,
   ArrowUpCircle,
   CheckCircle2,
   Download,
   ExternalLink,
+  FolderArchive,
+  Lock,
   MoonStar,
   RefreshCw,
   Upload,
   X,
 } from 'lucide-react';
-import type { AppSettings, ThemeMode, UpdateState } from '../types';
+import type { AppSettings, ProxyTestResult, ThemeMode, UpdateState } from '../types';
 
 interface SettingsModalProps {
   open: boolean;
   settings: AppSettings;
   appVersion: string;
+  totalMemoryMB: number;
   updateState: UpdateState;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<{ ok: boolean; error?: string }>;
@@ -36,6 +41,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   settings,
   appVersion,
+  totalMemoryMB,
   updateState,
   onClose,
   onUpdateSettings,
@@ -47,6 +53,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [shortcutDraft, setShortcutDraft] = useState(settings.globalShortcut);
   const [proxyDraft, setProxyDraft] = useState(settings.globalProxyUrl);
   const [defaultUrlDraft, setDefaultUrlDraft] = useState(settings.defaultUrl);
+  const [pinDraft, setPinDraft] = useState('');
+  const [testingProxy, setTestingProxy] = useState(false);
+  const [proxyResult, setProxyResult] = useState<ProxyTestResult | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -301,14 +310,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="w-full h-9 px-3 rounded-xl bg-[var(--bg-pill)] text-[12.5px] text-[var(--text-primary)] outline-none select-text"
               />
             </div>
+
+            <label className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-[var(--bg-pill)] cursor-pointer">
+              <div>
+                <div className="text-[12.5px] text-[var(--text-primary)]">
+                  Windows 11 云母半透明材质 (Mica)
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  让侧边栏与标题栏柔和透出桌面壁纸色彩
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.enableMica}
+                onChange={(e) => void onUpdateSettings({ enableMica: e.target.checked })}
+                className="w-4 h-4 accent-[#5B5CE6]"
+              />
+            </label>
           </section>
 
           {/* Memory & Hibernation */}
           <section className="space-y-2.5 pt-3 border-t border-[var(--border-hairline)]">
             <div className="flex items-center justify-between">
-              <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                内存优化与休眠
-              </h3>
+              <div>
+                <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  内存优化与休眠
+                </h3>
+                {totalMemoryMB > 0 && (
+                  <p className="text-[11px] text-[var(--text-muted)] tabular-nums mt-0.5">
+                    当前活跃账号合计占用约 {totalMemoryMB} MB
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => void onHibernateInactive()}
@@ -382,16 +415,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-[12px] text-[var(--text-secondary)] mb-1">
-                  全局默认代理（留空走系统）
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[12px] text-[var(--text-secondary)]">
+                    全局默认代理（留空走系统）
+                  </label>
+                  <button
+                    type="button"
+                    disabled={testingProxy}
+                    onClick={async () => {
+                      setTestingProxy(true);
+                      try {
+                        const res = await window.museDesk.testProxy(proxyDraft);
+                        setProxyResult(res);
+                      } finally {
+                        setTestingProxy(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5B5CE6] hover:underline disabled:opacity-50"
+                  >
+                    <Activity className="w-3 h-3" />
+                    {testingProxy ? '测速中…' : '测速'}
+                  </button>
+                </div>
                 <input
                   type="text"
                   value={proxyDraft}
-                  onChange={(e) => setProxyDraft(e.target.value)}
+                  onChange={(e) => {
+                    setProxyDraft(e.target.value);
+                    setProxyResult(null);
+                  }}
                   placeholder="http://127.0.0.1:7890"
                   className="w-full h-9 px-3 rounded-xl bg-[var(--bg-pill)] text-[12.5px] text-[var(--text-primary)] outline-none select-text"
                 />
+                {proxyResult && (
+                  <p
+                    className={`text-[10.5px] mt-1 ${
+                      proxyResult.ok ? 'text-emerald-600' : 'text-rose-500'
+                    }`}
+                  >
+                    {proxyResult.ok
+                      ? `✓ ${proxyResult.latencyMs}ms${proxyResult.region ? ` · ${proxyResult.region}` : ''}${proxyResult.ip ? ` (${proxyResult.ip})` : ''}`
+                      : `✗ ${proxyResult.error || '连接失败'}`}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -407,24 +473,93 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
+          {/* Privacy Lock */}
+          <section className="space-y-2.5 pt-3 border-t border-[var(--border-hairline)]">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                隐私锁保护 (PIN)
+              </h3>
+              {settings.pinHash && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600">
+                  <Lock className="w-3 h-3" />
+                  已启用
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                value={pinDraft}
+                onChange={(e) => setPinDraft(e.target.value)}
+                placeholder={settings.pinHash ? '输入新 PIN 密码以修改…' : '设置锁屏 PIN 密码…'}
+                className="flex-1 h-9 px-3 rounded-xl bg-[var(--bg-pill)] text-[12.5px] text-[var(--text-primary)] outline-none select-text"
+              />
+              <button
+                type="button"
+                disabled={!pinDraft.trim()}
+                onClick={async () => {
+                  await window.museDesk.setPin(pinDraft);
+                  setPinDraft('');
+                  setFeedback('隐私锁 PIN 已保存');
+                }}
+                className="h-9 px-3.5 rounded-xl text-[12px] font-medium text-white bg-[#5B5CE6] hover:bg-[#4E4BD8] disabled:opacity-40 transition-colors"
+              >
+                {settings.pinHash ? '更新 PIN' : '启用锁屏'}
+              </button>
+              {settings.pinHash && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await window.museDesk.clearPin();
+                    setFeedback('隐私锁已关闭');
+                  }}
+                  className="h-9 px-3 rounded-xl text-[12px] font-medium bg-[var(--bg-pill)] hover:bg-rose-500/15 hover:text-rose-500 text-[var(--text-secondary)] transition-colors"
+                >
+                  清除
+                </button>
+              )}
+            </div>
+
+            {settings.pinHash && (
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-pill)]">
+                <span className="text-[12.5px] text-[var(--text-primary)]">
+                  电脑空闲自动锁定
+                </span>
+                <select
+                  value={settings.autoLockMinutes}
+                  onChange={(e) =>
+                    void onUpdateSettings({ autoLockMinutes: Number(e.target.value) })
+                  }
+                  className="h-7 px-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] outline-none"
+                >
+                  <option value={0}>关闭</option>
+                  <option value={5}>5 分钟</option>
+                  <option value={15}>15 分钟</option>
+                  <option value={30}>30 分钟</option>
+                </select>
+              </div>
+            )}
+          </section>
+
           {/* Backup */}
           <section className="space-y-2.5 pt-3 border-t border-[var(--border-hairline)]">
             <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              配置导入与导出
+              配置备份与整机迁移
             </h3>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => void handleExport()}
-                className="flex-1 h-9 rounded-xl bg-[var(--bg-pill)] hover:bg-[var(--bg-pill-hover)] text-[12.5px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors"
+                className="flex-1 h-9 rounded-xl bg-[var(--bg-pill)] hover:bg-[var(--bg-pill-hover)] text-[12px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
-                导出账号配置 JSON
+                导出配置 JSON
               </button>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex-1 h-9 rounded-xl bg-[var(--bg-pill)] hover:bg-[var(--bg-pill-hover)] text-[12.5px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors"
+                className="flex-1 h-9 rounded-xl bg-[var(--bg-pill)] hover:bg-[var(--bg-pill-hover)] text-[12px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Upload className="w-3.5 h-3.5" />
                 导入配置 JSON
@@ -436,6 +571,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) => void handleImportFile(e)}
                 className="hidden"
               />
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await window.museDesk.backupEnvironment();
+                  if (res.ok) setFeedback(`完整环境已备份至 ${res.path}`);
+                  else if (res.error) setFeedback(res.error);
+                }}
+                className="flex-1 h-9 rounded-xl bg-[var(--bg-pill)] hover:bg-[var(--bg-pill-hover)] text-[12px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Archive className="w-3.5 h-3.5 text-[#5B5CE6]" />
+                打包完整环境 (.zip，含登录态)
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await window.museDesk.restoreEnvironment();
+                  if (res.error) setFeedback(res.error);
+                }}
+                className="flex-1 h-9 rounded-xl bg-[var(--bg-pill)] hover:bg-[var(--bg-pill-hover)] text-[12px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <FolderArchive className="w-3.5 h-3.5" />
+                从 .zip 恢复环境
+              </button>
             </div>
           </section>
         </div>
