@@ -13,12 +13,14 @@ import path from 'node:path';
 import type { Account, AccountDraft, AppSettings, StageBounds } from '../src/types';
 import { buildTrayMenu, showAccountContextMenu } from './menu';
 import { ConfigStore } from './store';
+import { UpdateService } from './updater';
 import { ViewManager } from './viewManager';
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let store: ConfigStore;
 let viewManager: ViewManager;
+let updateService: UpdateService;
 let isQuitting = false;
 let currentGlobalShortcut = '';
 
@@ -112,6 +114,9 @@ function createWindow(): void {
   }
 
   viewManager = new ViewManager(mainWindow, store, () => updateTray());
+  updateService = new UpdateService(mainWindow, () => {
+    isQuitting = true;
+  });
 
   const saveBounds = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -148,6 +153,7 @@ function createWindow(): void {
     if (split.enabled && split.primaryId && split.secondaryId) {
       void viewManager.setSplitEnabled(true, split.secondaryId);
     }
+    updateService.scheduleStartupCheck(settings.autoCheckUpdates);
   });
 
   // Tray icon
@@ -283,6 +289,14 @@ function registerIpcHandlers(): void {
     return res;
   });
 
+  ipcMain.handle('update:get-state', () => updateService.getState());
+  ipcMain.handle('update:check', () => updateService.checkForUpdates(false));
+  ipcMain.handle('update:download', () => updateService.downloadUpdate());
+  ipcMain.on('update:install', () => updateService.installUpdate());
+  ipcMain.on('update:open-releases', (_e, url?: string) =>
+    updateService.openReleasesPage(url)
+  );
+
   ipcMain.on('context:account', (_e, accountId: string) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       showAccountContextMenu(mainWindow, store, viewManager, accountId);
@@ -324,6 +338,7 @@ if (!gotSingleInstanceLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     globalShortcut.unregisterAll();
+    updateService?.dispose();
     viewManager?.dispose();
   });
 

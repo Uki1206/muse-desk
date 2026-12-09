@@ -157,6 +157,15 @@ export function buildTrayMenu(
       click: () => viewManager.hibernateInactive(),
     },
     {
+      label: '检查更新…',
+      click: () => {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        mainWindow.webContents.send('context:action', { action: 'check-updates' });
+      },
+    },
+    {
       label: '退出 MuseDesk',
       click: onQuit,
     },

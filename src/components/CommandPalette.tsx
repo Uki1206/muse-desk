@@ -3,6 +3,7 @@ import {
   Columns2,
   MoonStar,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   SunMoon,
@@ -31,6 +32,7 @@ interface CommandPaletteProps {
   onHibernateInactive: () => void;
   onCycleTheme: () => void;
   onOpenSettings: () => void;
+  onCheckUpdates: () => void;
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -44,6 +46,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onHibernateInactive,
   onCycleTheme,
   onOpenSettings,
+  onCheckUpdates,
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -103,6 +106,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         icon: <Settings className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
         run: onOpenSettings,
       },
+      {
+        id: 'action-check-updates',
+        label: '检查软件更新',
+        sublabel: '从 GitHub Releases 检查 MuseDesk 新版本',
+        icon: <RefreshCw className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+        run: onCheckUpdates,
+      },
     ];
 
     const all = [...accountItems, ...actions, ...splitItems];
@@ -123,6 +133,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onHibernateInactive,
     onCycleTheme,
     onOpenSettings,
+    onCheckUpdates,
   ]);
 
   if (!open) return null;

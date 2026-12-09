@@ -15,6 +15,7 @@ import type {
   AppSnapshot,
   DownloadItem,
   ThemeMode,
+  UpdateState,
 } from './types';
 
 export const App: React.FC = () => {
@@ -28,6 +29,11 @@ export const App: React.FC = () => {
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [updateState, setUpdateState] = useState<UpdateState>({
+    status: 'idle',
+    currentVersion: '1.0.1',
+    canAutoInstall: false,
+  });
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const snapshotRef = useRef<AppSnapshot | null>(null);
@@ -100,8 +106,12 @@ export const App: React.FC = () => {
     void window.museDesk.getInitialSnapshot().then((initial) => {
       setSnapshot(initial);
     });
+    void window.museDesk.getUpdateState().then((state) => {
+      setUpdateState(state);
+    });
 
     const unsubSnapshot = window.museDesk.onSnapshot((next) => setSnapshot(next));
+    const unsubUpdate = window.museDesk.onUpdateState((next) => setUpdateState(next));
     const unsubDownload = window.museDesk.onDownloadUpdated((item) => {
       setDownloads((prev) => {
         const exists = prev.some((d) => d.id === item.id);
@@ -123,12 +133,16 @@ export const App: React.FC = () => {
         setAccountModalOpen(true);
       } else if (evt.action === 'open-settings') {
         setSettingsModalOpen(true);
+      } else if (evt.action === 'check-updates') {
+        setSettingsModalOpen(true);
+        void window.museDesk.checkForUpdates();
       }
     });
     const unsubFind = window.museDesk.onFindResult((res) => setFindMatchInfo(res));
 
     return () => {
       unsubSnapshot();
+      unsubUpdate();
       unsubDownload();
       unsubAccel();
       unsubContext();
@@ -284,6 +298,9 @@ export const App: React.FC = () => {
           split={snapshot.split}
           collapsed={snapshot.settings.sidebarCollapsed}
           theme={snapshot.settings.theme}
+          hasUpdateAvailable={
+            updateState.status === 'available' || updateState.status === 'downloaded'
+          }
           onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
           onReorderAccounts={(orderedIds) => void window.museDesk.reorderAccounts(orderedIds)}
           onAddAccount={() => {
@@ -341,9 +358,16 @@ export const App: React.FC = () => {
       <SettingsModal
         open={settingsModalOpen}
         settings={snapshot.settings}
+        appVersion={snapshot.appVersion}
+        updateState={updateState}
         onClose={() => setSettingsModalOpen(false)}
         onUpdateSettings={handleUpdateSettings}
         onHibernateInactive={() => window.museDesk.hibernateInactive()}
+        onCheckUpdates={async () => {
+          await window.museDesk.checkForUpdates();
+        }}
+        onDownloadUpdate={() => window.museDesk.downloadUpdate()}
+        onInstallUpdate={() => window.museDesk.installUpdate()}
       />
 
       <CommandPalette
@@ -360,6 +384,10 @@ export const App: React.FC = () => {
         onHibernateInactive={() => void window.museDesk.hibernateInactive()}
         onCycleTheme={cycleTheme}
         onOpenSettings={() => setSettingsModalOpen(true)}
+        onCheckUpdates={() => {
+          setSettingsModalOpen(true);
+          void window.museDesk.checkForUpdates();
+        }}
       />
     </div>
   );

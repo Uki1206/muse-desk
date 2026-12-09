@@ -9,6 +9,7 @@ import type {
   DownloadItem,
   MuseDeskAPI,
   StageBounds,
+  UpdateState,
 } from '../src/types';
 
 function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
@@ -61,6 +62,12 @@ const api: MuseDeskAPI = {
   exportConfig: () => ipcRenderer.invoke('config:export'),
   importConfig: (jsonText: string) => ipcRenderer.invoke('config:import', jsonText),
 
+  getUpdateState: () => ipcRenderer.invoke('update:get-state'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  openReleasesPage: (url?: string) => ipcRenderer.send('update:open-releases', url),
+
   showAccountContextMenu: (accountId: string) =>
     ipcRenderer.send('context:account', accountId),
   openDownloadFile: (savePath: string) => ipcRenderer.send('download:open', savePath),
@@ -80,6 +87,8 @@ const api: MuseDeskAPI = {
     subscribe<ContextActionEvent>('context:action', cb),
   onFindResult: (cb: (res: { activeMatchOrdinal: number; matches: number }) => void) =>
     subscribe<{ activeMatchOrdinal: number; matches: number }>('find:result', cb),
+  onUpdateState: (cb: (state: UpdateState) => void) =>
+    subscribe<UpdateState>('update:state', cb),
 };
 
 contextBridge.exposeInMainWorld('museDesk', api);

@@ -46,6 +46,7 @@ export interface AppSettings {
   minimizeToTray: boolean;
   globalShortcut: string;
   muteNotifications: boolean;
+  autoCheckUpdates: boolean;
 }
 
 export interface SplitState {
@@ -89,6 +90,27 @@ export interface AppSnapshot {
   split: SplitState;
   resolvedTheme: 'light' | 'dark';
   isMaximized: boolean;
+  appVersion: string;
+}
+
+export interface UpdateState {
+  status:
+    | 'idle'
+    | 'checking'
+    | 'up-to-date'
+    | 'available'
+    | 'downloading'
+    | 'downloaded'
+    | 'error';
+  currentVersion: string;
+  latestVersion?: string;
+  releaseNotes?: string;
+  releaseUrl?: string;
+  downloadPercent?: number;
+  bytesPerSecond?: number;
+  canAutoInstall: boolean;
+  errorMessage?: string;
+  checkedAt?: number;
 }
 
 export type AcceleratorCommand =
@@ -103,7 +125,7 @@ export type AcceleratorCommand =
   | { type: 'open-settings' };
 
 export interface ContextActionEvent {
-  action: 'edit' | 'new-account' | 'open-settings';
+  action: 'edit' | 'new-account' | 'open-settings' | 'check-updates';
   accountId?: string;
 }
 
@@ -140,6 +162,12 @@ export interface MuseDeskAPI {
   exportConfig: () => Promise<string>;
   importConfig: (jsonText: string) => Promise<{ ok: boolean; count?: number; error?: string }>;
 
+  getUpdateState: () => Promise<UpdateState>;
+  checkForUpdates: () => Promise<UpdateState>;
+  downloadUpdate: () => Promise<void>;
+  installUpdate: () => void;
+  openReleasesPage: (url?: string) => void;
+
   showAccountContextMenu: (accountId: string) => void;
   openDownloadFile: (savePath: string) => void;
   showDownloadInFolder: (savePath: string) => void;
@@ -153,6 +181,7 @@ export interface MuseDeskAPI {
   onAccelerator: (cb: (cmd: AcceleratorCommand) => void) => () => void;
   onContextAction: (cb: (evt: ContextActionEvent) => void) => () => void;
   onFindResult: (cb: (res: { activeMatchOrdinal: number; matches: number }) => void) => () => void;
+  onUpdateState: (cb: (state: UpdateState) => void) => () => void;
 }
 
 declare global {

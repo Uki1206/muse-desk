@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   minimizeToTray: true,
   globalShortcut: 'Alt+Shift+M',
   muteNotifications: false,
+  autoCheckUpdates: true,
 };
 
 export const DEFAULT_SPLIT: SplitState = {

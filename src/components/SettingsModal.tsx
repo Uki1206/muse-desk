@@ -1,21 +1,48 @@
 import React, { useRef, useState } from 'react';
-import { Download, MoonStar, Upload, X } from 'lucide-react';
-import type { AppSettings, ThemeMode } from '../types';
+import {
+  ArrowUpCircle,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  MoonStar,
+  RefreshCw,
+  Upload,
+  X,
+} from 'lucide-react';
+import type { AppSettings, ThemeMode, UpdateState } from '../types';
 
 interface SettingsModalProps {
   open: boolean;
   settings: AppSettings;
+  appVersion: string;
+  updateState: UpdateState;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<{ ok: boolean; error?: string }>;
   onHibernateInactive: () => Promise<void>;
+  onCheckUpdates: () => Promise<void>;
+  onDownloadUpdate: () => Promise<void>;
+  onInstallUpdate: () => void;
+}
+
+function formatSpeed(bytesPerSecond?: number): string {
+  if (!bytesPerSecond || bytesPerSecond <= 0) return '';
+  if (bytesPerSecond >= 1024 * 1024) {
+    return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`;
+  }
+  return `${Math.round(bytesPerSecond / 1024)} KB/s`;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   settings,
+  appVersion,
+  updateState,
   onClose,
   onUpdateSettings,
   onHibernateInactive,
+  onCheckUpdates,
+  onDownloadUpdate,
+  onInstallUpdate,
 }) => {
   const [shortcutDraft, setShortcutDraft] = useState(settings.globalShortcut);
   const [proxyDraft, setProxyDraft] = useState(settings.globalProxyUrl);
@@ -88,8 +115,156 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-5 overflow-y-auto space-y-5">
-          {/* Appearance */}
+          {/* Software Updates */}
           <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                软件更新
+              </h3>
+              <span className="text-[11px] tabular-nums text-[var(--text-muted)]">
+                当前版本 v{appVersion}
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[var(--bg-pill)] border border-[var(--border-hairline)] space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                      {updateState.status === 'checking'
+                        ? '正在检查新版本…'
+                        : updateState.status === 'available'
+                          ? `发现新版本 v${updateState.latestVersion}`
+                          : updateState.status === 'downloading'
+                            ? `正在下载更新 (${updateState.downloadPercent ?? 0}%)`
+                            : updateState.status === 'downloaded'
+                              ? `v${updateState.latestVersion} 已下载就绪`
+                              : updateState.status === 'up-to-date'
+                                ? '当前已是最新版本'
+                                : updateState.status === 'error'
+                                  ? '检查更新失败'
+                                  : `MuseDesk v${appVersion}`}
+                    </span>
+                    {updateState.status === 'up-to-date' && (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    )}
+                    {(updateState.status === 'available' ||
+                      updateState.status === 'downloaded') && (
+                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-600">
+                        NEW
+                      </span>
+                    )}
+                  </div>
+                  {updateState.status === 'error' && updateState.errorMessage && (
+                    <p className="text-[11px] text-rose-500 mt-0.5 break-all">
+                      {updateState.errorMessage}
+                    </p>
+                  )}
+                </div>
+
+                <div className="shrink-0 flex items-center gap-1.5">
+                  {updateState.status === 'available' && (
+                    <button
+                      type="button"
+                      onClick={() => void onDownloadUpdate()}
+                      className="h-8 px-3 rounded-xl text-[12px] font-medium text-white bg-[#5B5CE6] hover:bg-[#4E4BD8] inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                    >
+                      {updateState.canAutoInstall ? (
+                        <>
+                          <Download className="w-3.5 h-3.5" />
+                          立即下载更新
+                        </>
+                      ) : (
+                        <>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          前往下载新版
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {updateState.status === 'downloaded' && (
+                    <button
+                      type="button"
+                      onClick={onInstallUpdate}
+                      className="h-8 px-3 rounded-xl text-[12px] font-medium text-white bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                    >
+                      <ArrowUpCircle className="w-3.5 h-3.5" />
+                      立即重启并安装
+                    </button>
+                  )}
+
+                  {(updateState.status === 'idle' ||
+                    updateState.status === 'up-to-date' ||
+                    updateState.status === 'error' ||
+                    updateState.status === 'checking') && (
+                    <button
+                      type="button"
+                      disabled={updateState.status === 'checking'}
+                      onClick={() => void onCheckUpdates()}
+                      className="h-8 px-3 rounded-xl text-[12px] font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-hairline)] text-[var(--text-primary)] inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${
+                          updateState.status === 'checking' ? 'animate-spin' : ''
+                        }`}
+                      />
+                      {updateState.status === 'checking' ? '检查中…' : '检查更新'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {updateState.status === 'downloading' && (
+                <div className="space-y-1">
+                  <div className="h-1.5 w-full rounded-full bg-[var(--bg-surface)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#5B5CE6] transition-all duration-200"
+                      style={{ width: `${updateState.downloadPercent ?? 0}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[10.5px] text-[var(--text-muted)] tabular-nums">
+                    <span>{formatSpeed(updateState.bytesPerSecond)}</span>
+                    <span>{updateState.downloadPercent ?? 0}%</span>
+                  </div>
+                </div>
+              )}
+
+              {updateState.status === 'available' && updateState.releaseNotes && (
+                <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[11.5px] text-[var(--text-secondary)] whitespace-pre-wrap max-h-24 overflow-y-auto leading-relaxed">
+                  {updateState.releaseNotes}
+                </div>
+              )}
+
+              {updateState.status === 'error' && (
+                <button
+                  type="button"
+                  onClick={() => window.museDesk.openReleasesPage()}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#5B5CE6] hover:underline"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  在浏览器中打开 GitHub Releases
+                </button>
+              )}
+            </div>
+
+            <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-pill)] cursor-pointer">
+              <span className="text-[12.5px] text-[var(--text-primary)]">
+                启动时自动检查更新
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.autoCheckUpdates}
+                onChange={(e) =>
+                  void onUpdateSettings({ autoCheckUpdates: e.target.checked })
+                }
+                className="w-4 h-4 accent-[#5B5CE6]"
+              />
+            </label>
+          </section>
+
+          {/* Appearance */}
+          <section className="space-y-2.5 pt-3 border-t border-[var(--border-hairline)]">
             <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               外观与默认地址
             </h3>

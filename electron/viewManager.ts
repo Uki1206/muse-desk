@@ -1,6 +1,7 @@
 import {
   BrowserWindow,
   WebContentsView,
+  app,
   nativeTheme,
   session,
   shell,
@@ -774,6 +775,7 @@ export class ViewManager {
       split: all.split,
       resolvedTheme,
       isMaximized: !this.mainWindow.isDestroyed() && this.mainWindow.isMaximized(),
+      appVersion: app.getVersion(),
     };
   }
 

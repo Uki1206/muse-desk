@@ -9,7 +9,7 @@ async function main() {
       format: 'cjs',
       target: 'node20',
       outfile: 'dist-electron/main.js',
-      external: ['electron'],
+      external: ['electron', 'electron-updater'],
       sourcemap: true,
     }),
     esbuild.build({

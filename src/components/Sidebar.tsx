@@ -24,6 +24,7 @@ interface SidebarProps {
   split: SplitState;
   collapsed: boolean;
   theme: ThemeMode;
+  hasUpdateAvailable: boolean;
   onSelectAccount: (id: string) => void;
   onReorderAccounts: (orderedIds: string[]) => void;
   onAddAccount: () => void;
@@ -46,6 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   split,
   collapsed,
   theme,
+  hasUpdateAvailable,
   onSelectAccount,
   onReorderAccounts,
   onAddAccount,
@@ -289,12 +291,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={onOpenSettings}
-            title="应用设置 (Ctrl+,)"
-            className={`h-8 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors ${
+            title={
+              hasUpdateAvailable
+                ? '发现新版本，点击前往设置更新 (Ctrl+,)'
+                : '应用设置 (Ctrl+,)'
+            }
+            className={`relative h-8 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors ${
               collapsed ? 'w-full' : 'w-8 shrink-0'
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
+            {hasUpdateAvailable && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-[var(--bg-shell)]" />
+            )}
           </button>
         </div>
       </div>
