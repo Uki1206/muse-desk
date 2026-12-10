@@ -7,7 +7,7 @@ interface RawProfileMatch {
 }
 
 const EXTRACT_PROFILE_SCRIPT = `(() => {
-  const BAD_NAME_RE = /^(muse|muse\\s*ai|musedam|home|settings|profile|account|login|sign\\s*in|sign\\s*up|register|welcome|chat|new\\s*chat|connected|disconnected|connecting|online|offline|已连接|未连接|连接中|在线|离线|聊天|通话|邀请|消息|登录|注册|首页|设置|个人中心|账号|我的)$/i;
+  const BAD_NAME_RE = /^(muse|muse\\s*ai|musedam|home|settings|profile|account|login|sign\\s*in|sign\\s*up|register|welcome|chat|new\\s*chat|connected|disconnected|connecting|online|offline|已连接|未连接|连接中|在线|离线|聊天|通话|邀请|消息|登录|注册|首页|设置|个人中心|账号|我的|整理邮件|写一封邮件|总结文档|翻译|润色)$/i;
   const SLOGAN_RE = /^(muse[\\s,，\\-·:：]|.*助你办妥|.*personal\\s*ai)/i;
   const STATUS_RE = /^(已连接|未连接|连接中|在线|离线|Connected|Disconnected|Connecting|Online|Offline)$/i;
 
@@ -34,7 +34,7 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
 
   const hasCircularRadius = (el, w, h) => {
     let cur = el;
-    for (let i = 0; i < 3 && cur; i++) {
+    for (let i = 0; i < 4 && cur; i++) {
       const br = window.getComputedStyle(cur).borderRadius || '';
       if (br.includes('%')) {
         const pct = parseFloat(br);
@@ -61,15 +61,15 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
       if (el.complete && el.naturalWidth > 0) {
         try {
           const canvas = document.createElement('canvas');
-          canvas.width = 96;
-          canvas.height = 96;
+          canvas.width = 128;
+          canvas.height = 128;
           const ctx = canvas.getContext('2d');
           if (ctx) {
-            const scale = Math.max(96 / el.naturalWidth, 96 / el.naturalHeight);
+            const scale = Math.max(128 / el.naturalWidth, 128 / el.naturalHeight);
             const dw = el.naturalWidth * scale;
             const dh = el.naturalHeight * scale;
-            ctx.drawImage(el, (96 - dw) / 2, (96 - dh) / 2, dw, dh);
-            return { avatarDataUrl: canvas.toDataURL('image/jpeg', 0.88) };
+            ctx.drawImage(el, (128 - dw) / 2, (128 - dh) / 2, dw, dh);
+            return { avatarDataUrl: canvas.toDataURL('image/jpeg', 0.9) };
           }
         } catch {
           // Cross-origin tainted canvas: fall back to main-process authenticated fetch
@@ -84,15 +84,15 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
         const sh = tag === 'video' ? el.videoHeight : el.height;
         if (!sw || !sh) return null;
         const canvas = document.createElement('canvas');
-        canvas.width = 96;
-        canvas.height = 96;
+        canvas.width = 128;
+        canvas.height = 128;
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          const scale = Math.max(96 / sw, 96 / sh);
+          const scale = Math.max(128 / sw, 128 / sh);
           const dw = sw * scale;
           const dh = sh * scale;
-          ctx.drawImage(el, (96 - dw) / 2, (96 - dh) / 2, dw, dh);
-          return { avatarDataUrl: canvas.toDataURL('image/jpeg', 0.88) };
+          ctx.drawImage(el, (128 - dw) / 2, (128 - dh) / 2, dw, dh);
+          return { avatarDataUrl: canvas.toDataURL('image/jpeg', 0.9) };
         }
       } catch {}
       return null;
@@ -110,7 +110,7 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
     for (const el of nodes) {
       if (!isVisible(el)) continue;
       const r = el.getBoundingClientRect();
-      if (r.width < 44 || r.height < 44 || r.width > 280 || r.height > 280) continue;
+      if (r.width < 48 || r.height < 48 || r.width > 280 || r.height > 280) continue;
       const ratio = r.width / r.height;
       if (ratio < 0.7 || ratio > 1.4) continue;
       const sig = ((el.alt || '') + ' ' + (el.className || '') + ' ' + (el.getAttribute('src') || '')).toLowerCase();
@@ -122,7 +122,8 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
     return out;
   };
 
-  // Strategy A: Anchor on connection status label (e.g. "已连接" / "Connected") in Muse profile panel
+  // Require the authenticated Muse profile anchor ("已连接" / "Connected" etc.)
+  // so unlogged-in landing pages never overwrite Muse 1 / Muse 2.
   const leafNodes = [];
   const allEls = document.querySelectorAll('span, div, p, h1, h2, h3, h4, strong, a');
   for (const el of allEls) {
@@ -136,7 +137,7 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
     let card = leaf.el.parentElement;
     for (let depth = 0; depth < 5 && card; depth++) {
       const cr = card.getBoundingClientRect();
-      if (cr.width <= 540 && cr.height <= 460) {
+      if (cr.width <= 540 && cr.height <= 480) {
         const media = getMediaCandidates(card)
           .filter((m) => m.rect.bottom <= leaf.rect.top + 12)
           .sort((a, b) => (b.circular ? 1 : 0) - (a.circular ? 1 : 0) || b.area - a.area);
@@ -173,45 +174,6 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
     }
   }
 
-  // Strategy B: Circular Muse portrait in right panel or top chrome + closest label below
-  const globalMedia = getMediaCandidates(document)
-    .filter((m) => m.circular)
-    .sort((a, b) => {
-      const aRight = a.rect.left >= window.innerWidth * 0.5 ? 1 : 0;
-      const bRight = b.rect.left >= window.innerWidth * 0.5 ? 1 : 0;
-      if (aRight !== bRight) return bRight - aRight;
-      return b.area - a.area;
-    });
-
-  if (globalMedia.length > 0) {
-    const best = globalMedia[0];
-    const captured = captureMedia(best.el);
-    const avatarCenterX = best.rect.left + best.rect.width / 2;
-
-    let bestName = '';
-    let bestDist = Infinity;
-    for (const leaf of leafNodes) {
-      if (!isValidName(leaf.text)) continue;
-      const dy = leaf.rect.top - best.rect.bottom;
-      if (dy < -4 || dy > 72) continue;
-      const leafCenterX = leaf.rect.left + leaf.rect.width / 2;
-      const dx = Math.abs(leafCenterX - avatarCenterX);
-      if (dx > 120) continue;
-      const dist = dy + dx * 0.5;
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestName = leaf.text;
-      }
-    }
-
-    if (captured || bestName) {
-      return {
-        name: bestName || undefined,
-        ...(captured || {}),
-      };
-    }
-  }
-
   return null;
 })()`;
 
@@ -237,8 +199,8 @@ async function imageUrlToDataUrl(
     }
 
     if (!img || img.isEmpty()) return undefined;
-    const resized = img.resize({ width: 96, height: 96 });
-    const jpeg = resized.toJPEG(88);
+    const resized = img.resize({ width: 128, height: 128 });
+    const jpeg = resized.toJPEG(90);
     if (jpeg.length > 0) {
       return `data:image/jpeg;base64,${jpeg.toString('base64')}`;
     }

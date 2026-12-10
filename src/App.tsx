@@ -7,6 +7,7 @@ import { LockScreen } from './components/LockScreen';
 import { PromptModal } from './components/PromptModal';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
+import { SplitBar } from './components/SplitBar';
 import { StagePlaceholder } from './components/StagePlaceholder';
 import { TabStrip } from './components/TabStrip';
 import { TitleBar } from './components/TitleBar';
@@ -396,22 +397,35 @@ export const App: React.FC = () => {
           split={snapshot.split}
           collapsed={snapshot.settings.sidebarCollapsed}
           theme={snapshot.settings.theme}
+          totalMemoryMB={totalMemoryMB}
           hasUpdateAvailable={
             updateState.status === 'available' || updateState.status === 'downloaded'
           }
           onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
+          onOpenInSplit={(id) => void window.museDesk.setSplitEnabled(true, id)}
           onReorderAccounts={(orderedIds) => void window.museDesk.reorderAccounts(orderedIds)}
           onAddAccount={() => {
             setEditingAccount(null);
             void openModalWithBackdrop(() => setAccountModalOpen(true));
           }}
-          onCycleTheme={cycleTheme}
+          onOpenPromptLibrary={() =>
+            void openModalWithBackdrop(() => setPromptModalOpen(true))
+          }
+          onHibernateInactive={() => void window.museDesk.hibernateInactive()}
+          onSetTheme={(mode) => void window.museDesk.updateSettings({ theme: mode })}
           onOpenSettings={() =>
             void openModalWithBackdrop(() => setSettingsModalOpen(true))
           }
         />
 
         <main className="flex-1 min-w-0 min-h-0 flex flex-col">
+          <SplitBar
+            accounts={snapshot.accounts}
+            split={snapshot.split}
+            onFocusPane={(pane) => void window.museDesk.setFocusedPane(pane)}
+            onCloseSplit={() => void window.museDesk.setSplitEnabled(false)}
+          />
+
           {focusedAccount && focusedRuntime && (
             <TabStrip
               accountId={focusedAccount.id}
