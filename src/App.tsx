@@ -10,6 +10,7 @@ import { SplitBar } from './components/SplitBar';
 import { StagePlaceholder } from './components/StagePlaceholder';
 import { TabStrip } from './components/TabStrip';
 import { TasksModal } from './components/TasksModal';
+import { ExtensionsModal } from './components/ExtensionsModal';
 import { TheaterBar } from './components/TheaterBar';
 import { TitleBar } from './components/TitleBar';
 import { ACCENT_PALETTES } from './constants';
@@ -36,11 +37,12 @@ export const App: React.FC = () => {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [tasksModalOpen, setTasksModalOpen] = useState(false);
+  const [extensionsModalOpen, setExtensionsModalOpen] = useState(false);
   const [theaterOpen, setTheaterOpen] = useState(false);
   const [backdropImage, setBackdropImage] = useState<string | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
-    currentVersion: '1.4.1',
+    currentVersion: '1.5.0',
     canAutoInstall: false,
   });
 
@@ -49,7 +51,11 @@ export const App: React.FC = () => {
   snapshotRef.current = snapshot;
 
   const anyOverlayOpen =
-    accountModalOpen || settingsModalOpen || commandPaletteOpen || tasksModalOpen;
+    accountModalOpen ||
+    settingsModalOpen ||
+    commandPaletteOpen ||
+    tasksModalOpen ||
+    extensionsModalOpen;
 
   // Apply resolved theme and Mica attributes to root element
   useEffect(() => {
@@ -401,6 +407,7 @@ export const App: React.FC = () => {
         isMiniMode={snapshot.isMiniMode}
         hasPin={Boolean(snapshot.settings.pinHash)}
         totalTaskCount={totalTaskCount}
+        extensionsCount={snapshot.extensions?.length ?? 0}
         updateDownloadedVersion={
           updateState.status === 'downloaded' ? updateState.latestVersion : undefined
         }
@@ -420,6 +427,9 @@ export const App: React.FC = () => {
         }
         onOpenTasks={() =>
           void openModalWithBackdrop(() => setTasksModalOpen(true))
+        }
+        onOpenExtensions={() =>
+          void openModalWithBackdrop(() => setExtensionsModalOpen(true))
         }
         onToggleSplit={(secondaryId) =>
           void window.museDesk.setSplitEnabled(!snapshot.split.enabled, secondaryId)
@@ -581,6 +591,9 @@ export const App: React.FC = () => {
         onOpenTasks={() =>
           void openModalWithBackdrop(() => setTasksModalOpen(true))
         }
+        onOpenExtensions={() =>
+          void openModalWithBackdrop(() => setExtensionsModalOpen(true))
+        }
         onPopOutFocused={() => {
           if (focusedAccount) void window.museDesk.popOutAccount(focusedAccount.id);
         }}
@@ -600,6 +613,15 @@ export const App: React.FC = () => {
         open={tasksModalOpen}
         accounts={snapshot.accounts}
         onClose={() => setTasksModalOpen(false)}
+        onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
+      />
+
+      <ExtensionsModal
+        open={extensionsModalOpen}
+        accounts={snapshot.accounts}
+        activeAccountId={snapshot.activeAccountId}
+        extensions={snapshot.extensions ?? []}
+        onClose={() => setExtensionsModalOpen(false)}
         onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
       />
 

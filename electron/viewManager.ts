@@ -17,9 +17,16 @@ import type {
   AppSettings,
   AppSnapshot,
   DownloadItem,
+  SharedExtension,
+  SharedExtensionDraft,
   StageBounds,
 } from '../src/types';
 import { extractAccentFromDataUrl } from './colorExtract';
+import {
+  AUDIT_EXTENSIONS_PROMPT,
+  buildSyncPrompt,
+  parseAuditReply,
+} from './extensions';
 import { showWebContextMenu } from './menu';
 import { extractAndSyncProfile } from './profileSync';
 import { ConfigStore } from './store';
@@ -678,6 +685,88 @@ export class ViewManager {
     const tab = this.getActiveTab(accountId);
     if (!tab || tab.view.webContents.isDestroyed()) return false;
     return clickNewSideChat(tab.view.webContents);
+  }
+
+  public addExtension(draft: SharedExtensionDraft): SharedExtension {
+    const ext = this.store.addExtension(draft);
+    this.emitSnapshot();
+    return ext;
+  }
+
+  public updateExtension(id: string, patch: Partial<SharedExtension>): void {
+    this.store.updateExtension(id, patch);
+    this.emitSnapshot();
+  }
+
+  public deleteExtension(id: string): void {
+    this.store.deleteExtension(id);
+    this.emitSnapshot();
+  }
+
+  public async auditAccountExtensions(accountId: string): Promise<boolean> {
+    if (!this.getActiveTab(accountId)) {
+      await this.activateAccount(accountId);
+    }
+    const tab = this.getActiveTab(accountId);
+    if (!tab || tab.view.webContents.isDestroyed()) return false;
+    return injectTheaterMessage(tab.view.webContents, AUDIT_EXTENSIONS_PROMPT, true);
+  }
+
+  public async importExtensionsFromReply(
+    accountId: string
+  ): Promise<{ ok: boolean; imported: number; error?: string }> {
+    const tab = this.getActiveTab(accountId);
+    if (!tab || tab.view.webContents.isDestroyed()) {
+      return { ok: false, imported: 0, error: '目标账号尚未加载或已休眠' };
+    }
+    const reply = await extractLastAssistantReply(tab.view.webContents, 12000);
+    if (!reply) {
+      return { ok: false, imported: 0, error: '未抓取到盘点回复，请确认 Muse 已回复完成' };
+    }
+    const items = parseAuditReply(reply, accountId);
+    if (items.length === 0) {
+      return {
+        ok: false,
+        imported: 0,
+        error: '回复中未解析到有效的 Skill 或 MCP JSON 数据',
+      };
+    }
+    const count = this.store.upsertExtensionsFromAudit(accountId, items);
+    this.emitSnapshot();
+    return { ok: true, imported: count };
+  }
+
+  public async syncExtensionToAccount(
+    extensionId: string,
+    targetAccountId: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    const ext = this.store.getExtension(extensionId);
+    if (!ext) return { ok: false, error: '未找到该扩展记录' };
+    if (ext.kind === 'mcp' && !ext.mcpUrl?.trim()) {
+      return { ok: false, error: '该 MCP 缺少有效 URL，请先编辑补全' };
+    }
+    if (!this.getActiveTab(targetAccountId)) {
+      await this.activateAccount(targetAccountId);
+    }
+    const tab = this.getActiveTab(targetAccountId);
+    if (!tab || tab.view.webContents.isDestroyed()) {
+      return { ok: false, error: '目标账号窗口未就绪' };
+    }
+    const ok = await injectTheaterMessage(
+      tab.view.webContents,
+      buildSyncPrompt(ext),
+      true
+    );
+    if (!ok) {
+      return { ok: false, error: '未找到目标账号输入框，请先切到对话界面' };
+    }
+    this.store.updateExtension(ext.id, {
+      installedAccountIds: Array.from(
+        new Set([...ext.installedAccountIds, targetAccountId])
+      ),
+    });
+    this.emitSnapshot();
+    return { ok: true };
   }
 
   public async createTab(accountId?: string, url?: string): Promise<void> {
@@ -1366,6 +1455,7 @@ export class ViewManager {
       accounts: all.accounts,
       runtime: runtimeObj,
       settings: all.settings,
+      extensions: all.extensions ?? [],
       activeAccountId: all.activeAccountId,
       split: all.split,
       resolvedTheme,

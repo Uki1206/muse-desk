@@ -16,6 +16,26 @@ export interface ScheduledTask {
   frequency?: string;
 }
 
+export interface SharedExtension {
+  id: string;
+  kind: 'skill' | 'mcp';
+  name: string;
+  description: string;
+  mcpUrl?: string;
+  mcpTransport?: 'streamable-http' | 'sse';
+  mcpAuth?: 'oauth' | 'api-key' | 'none';
+  skillContent?: string;
+  installedAccountIds: string[];
+  sourceAccountId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type SharedExtensionDraft = Omit<
+  SharedExtension,
+  'id' | 'createdAt' | 'updatedAt'
+>;
+
 export interface Account {
   id: string;
   name: string;
@@ -116,6 +136,7 @@ export interface AppSnapshot {
   accounts: Account[];
   runtime: Record<string, AccountRuntimeState>;
   settings: AppSettings;
+  extensions: SharedExtension[];
   activeAccountId: string | null;
   split: SplitState;
   resolvedTheme: 'light' | 'dark';
@@ -207,6 +228,18 @@ export interface MuseDeskAPI {
   theaterExtractLastReply: (accountId: string) => Promise<string | null>;
   theaterSendText: (accountId: string, text: string, autoSend: boolean) => Promise<boolean>;
   theaterNewSideChat: (accountId: string) => Promise<boolean>;
+
+  addExtension: (draft: SharedExtensionDraft) => Promise<SharedExtension>;
+  updateExtension: (id: string, patch: Partial<SharedExtension>) => Promise<void>;
+  deleteExtension: (id: string) => Promise<void>;
+  auditAccountExtensions: (accountId: string) => Promise<boolean>;
+  importExtensionsFromReply: (
+    accountId: string
+  ) => Promise<{ ok: boolean; imported: number; error?: string }>;
+  syncExtensionToAccount: (
+    extensionId: string,
+    targetAccountId: string
+  ) => Promise<{ ok: boolean; error?: string }>;
 
   testProxy: (proxyUrl: string) => Promise<ProxyTestResult>;
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Blocks,
   CalendarClock,
   Columns2,
   ExternalLink,
@@ -41,6 +42,7 @@ interface CommandPaletteProps {
   onToggleAlwaysOnTop: () => void;
   onToggleMiniMode: () => void;
   onOpenTasks: () => void;
+  onOpenExtensions: () => void;
   onPopOutFocused: () => void;
   onLockApp: () => void;
   onHibernateInactive: () => void;
@@ -64,6 +66,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onToggleAlwaysOnTop,
   onToggleMiniMode,
   onOpenTasks,
+  onOpenExtensions,
   onPopOutFocused,
   onLockApp,
   onHibernateInactive,
@@ -141,6 +144,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         run: onOpenTasks,
       },
       {
+        id: 'action-extensions',
+        label: '打开技能 & MCP 共享中心',
+        icon: <Blocks className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
+        run: onOpenExtensions,
+      },
+      {
         id: 'action-top',
         label: isAlwaysOnTop ? '取消窗口置顶' : '将 MuseDesk 窗口置顶',
         icon: <Pin className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
@@ -207,6 +216,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onToggleAlwaysOnTop,
     onToggleMiniMode,
     onOpenTasks,
+    onOpenExtensions,
     onPopOutFocused,
     onLockApp,
     onHibernateInactive,

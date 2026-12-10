@@ -16,6 +16,8 @@ import type {
   Account,
   AccountDraft,
   AppSettings,
+  SharedExtension,
+  SharedExtensionDraft,
   StageBounds,
 } from '../src/types';
 import { buildTrayMenu, showAccountContextMenu } from './menu';
@@ -405,6 +407,28 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('theater:new-side-chat', (_e, accountId: string) =>
     viewManager.theaterNewSideChat(accountId)
+  );
+  ipcMain.handle('extensions:add', (_e, draft: SharedExtensionDraft) =>
+    viewManager.addExtension(draft)
+  );
+  ipcMain.handle(
+    'extensions:update',
+    (_e, id: string, patch: Partial<SharedExtension>) =>
+      viewManager.updateExtension(id, patch)
+  );
+  ipcMain.handle('extensions:delete', (_e, id: string) =>
+    viewManager.deleteExtension(id)
+  );
+  ipcMain.handle('extensions:audit', (_e, accountId: string) =>
+    viewManager.auditAccountExtensions(accountId)
+  );
+  ipcMain.handle('extensions:import-reply', (_e, accountId: string) =>
+    viewManager.importExtensionsFromReply(accountId)
+  );
+  ipcMain.handle(
+    'extensions:sync',
+    (_e, extensionId: string, targetAccountId: string) =>
+      viewManager.syncExtensionToAccount(extensionId, targetAccountId)
   );
   ipcMain.handle('account:popout', (_e, accountId: string) =>
     viewManager.popOutAccount(accountId)

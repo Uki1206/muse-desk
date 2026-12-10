@@ -6,6 +6,8 @@ import type {
   Account,
   AccountDraft,
   AppSettings,
+  SharedExtension,
+  SharedExtensionDraft,
   SplitState,
   WindowBounds,
 } from '../src/types';
@@ -14,6 +16,7 @@ export interface PersistedConfig {
   version: number;
   accounts: Account[];
   settings: AppSettings;
+  extensions: SharedExtension[];
   activeAccountId: string | null;
   split: SplitState;
   windowBounds: WindowBounds;
@@ -92,6 +95,9 @@ export class ConfigStore {
         const parsed = JSON.parse(raw) as Partial<PersistedConfig>;
         const accounts = Array.isArray(parsed.accounts) ? parsed.accounts : [];
         const settings: AppSettings = { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) };
+        const extensions: SharedExtension[] = Array.isArray(parsed.extensions)
+          ? parsed.extensions
+          : [];
         const split: SplitState = { ...DEFAULT_SPLIT, ...(parsed.split ?? {}) };
         const windowBounds: WindowBounds = {
           width: 1320,
@@ -106,6 +112,7 @@ export class ConfigStore {
           version: 1,
           accounts,
           settings,
+          extensions,
           activeAccountId,
           split,
           windowBounds,
@@ -120,6 +127,7 @@ export class ConfigStore {
       version: 1,
       accounts: starter,
       settings: { ...DEFAULT_SETTINGS },
+      extensions: [],
       activeAccountId: starter[0].id,
       split: { ...DEFAULT_SPLIT, primaryId: starter[0].id, secondaryId: starter[1].id },
       windowBounds: { width: 1320, height: 840 },
@@ -192,6 +200,10 @@ export class ConfigStore {
         this.data.split.enabled = false;
       }
     }
+    this.data.extensions = (this.data.extensions ?? []).map((ext) => ({
+      ...ext,
+      installedAccountIds: ext.installedAccountIds.filter((aid) => aid !== id),
+    }));
     this.persist();
     return true;
   }
@@ -257,10 +269,108 @@ export class ConfigStore {
         version: 1,
         accounts: this.data.accounts,
         settings: this.data.settings,
+        extensions: this.data.extensions ?? [],
       },
       null,
       2
     );
+  }
+
+  getExtensions(): SharedExtension[] {
+    return this.data.extensions ?? [];
+  }
+
+  getExtension(id: string): SharedExtension | undefined {
+    return (this.data.extensions ?? []).find((e) => e.id === id);
+  }
+
+  addExtension(draft: SharedExtensionDraft): SharedExtension {
+    const now = Date.now();
+    const ext: SharedExtension = {
+      ...draft,
+      id: crypto.randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.data.extensions = [...(this.data.extensions ?? []), ext];
+    this.persist();
+    return ext;
+  }
+
+  updateExtension(
+    id: string,
+    patch: Partial<SharedExtension>
+  ): SharedExtension | undefined {
+    let updated: SharedExtension | undefined;
+    this.data.extensions = (this.data.extensions ?? []).map((ext) => {
+      if (ext.id !== id) return ext;
+      updated = {
+        ...ext,
+        ...patch,
+        id: ext.id,
+        createdAt: ext.createdAt,
+        updatedAt: Date.now(),
+      };
+      return updated;
+    });
+    if (updated) this.persist();
+    return updated;
+  }
+
+  deleteExtension(id: string): boolean {
+    const prev = this.data.extensions?.length ?? 0;
+    this.data.extensions = (this.data.extensions ?? []).filter((e) => e.id !== id);
+    if (this.data.extensions.length === prev) return false;
+    this.persist();
+    return true;
+  }
+
+  upsertExtensionsFromAudit(
+    accountId: string,
+    items: SharedExtensionDraft[]
+  ): number {
+    if (items.length === 0) return 0;
+    const current = [...(this.data.extensions ?? [])];
+    const now = Date.now();
+    let count = 0;
+
+    for (const draft of items) {
+      const idx = current.findIndex(
+        (e) =>
+          e.kind === draft.kind &&
+          e.name.trim().toLowerCase() === draft.name.trim().toLowerCase()
+      );
+      if (idx >= 0) {
+        const existing = current[idx];
+        const mergedIds = Array.from(
+          new Set([...existing.installedAccountIds, accountId])
+        );
+        current[idx] = {
+          ...existing,
+          description: draft.description || existing.description,
+          mcpUrl: draft.mcpUrl || existing.mcpUrl,
+          mcpTransport: draft.mcpTransport || existing.mcpTransport,
+          mcpAuth: draft.mcpAuth || existing.mcpAuth,
+          skillContent: draft.skillContent || existing.skillContent,
+          installedAccountIds: mergedIds,
+          updatedAt: now,
+        };
+      } else {
+        current.push({
+          ...draft,
+          id: crypto.randomUUID(),
+          installedAccountIds: [accountId],
+          sourceAccountId: accountId,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      count += 1;
+    }
+
+    this.data.extensions = current;
+    this.persist();
+    return count;
   }
 
   importConfig(jsonText: string): { ok: boolean; count?: number; error?: string } {
@@ -268,6 +378,7 @@ export class ConfigStore {
       const parsed = JSON.parse(jsonText) as {
         accounts?: Partial<Account>[];
         settings?: Partial<AppSettings>;
+        extensions?: SharedExtension[];
       };
       if (!Array.isArray(parsed.accounts)) {
         return { ok: false, error: '配置文件中缺少 accounts 数组' };
@@ -301,6 +412,9 @@ export class ConfigStore {
       this.data.accounts = imported;
       if (parsed.settings && typeof parsed.settings === 'object') {
         this.data.settings = { ...this.data.settings, ...parsed.settings };
+      }
+      if (Array.isArray(parsed.extensions)) {
+        this.data.extensions = parsed.extensions;
       }
       this.data.activeAccountId = imported[0]?.id ?? null;
       this.data.split = {

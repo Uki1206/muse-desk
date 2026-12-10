@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpCircle,
+  Blocks,
   CalendarClock,
   Columns2,
   Copy,
@@ -37,6 +38,7 @@ interface TitleBarProps {
   isMiniMode: boolean;
   hasPin: boolean;
   totalTaskCount: number;
+  extensionsCount: number;
   updateDownloadedVersion?: string;
   hasDownloads: boolean;
   downloadsOpen: boolean;
@@ -47,6 +49,7 @@ interface TitleBarProps {
   onToggleDownloads: () => void;
   onOpenCommandPalette: () => void;
   onOpenTasks: () => void;
+  onOpenExtensions: () => void;
   onToggleSplit: (secondaryId?: string) => void;
   onCreateTab: () => void;
   onToggleAlwaysOnTop: () => void;
@@ -74,6 +77,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   isMiniMode,
   hasPin,
   totalTaskCount,
+  extensionsCount,
   updateDownloadedVersion,
   hasDownloads,
   downloadsOpen,
@@ -84,6 +88,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onToggleDownloads,
   onOpenCommandPalette,
   onOpenTasks,
+  onOpenExtensions,
   onToggleSplit,
   onCreateTab,
   onToggleAlwaysOnTop,
@@ -434,6 +439,21 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             {totalTaskCount > 0 && (
               <span className="px-1 rounded-full text-[9.5px] font-semibold tabular-nums bg-[var(--wf-accent-soft)] text-[var(--wf-accent)]">
                 {totalTaskCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenExtensions}
+            title="技能 & MCP 共享中心"
+            className="wf-press relative h-6 px-2 rounded-full flex items-center gap-1 text-[11px] font-medium text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-page)]"
+          >
+            <Blocks className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">技能</span>
+            {extensionsCount > 0 && (
+              <span className="px-1 rounded-full text-[9.5px] font-semibold tabular-nums bg-[var(--wf-accent-soft)] text-[var(--wf-accent)]">
+                {extensionsCount}
               </span>
             )}
           </button>

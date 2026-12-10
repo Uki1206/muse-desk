@@ -228,7 +228,7 @@ export class UpdateService {
   public installUpdate(): void {
     if (!this.state.canAutoInstall || this.state.status !== 'downloaded') return;
     this.onBeforeInstall();
-    autoUpdater.quitAndInstall(false, true);
+    autoUpdater.quitAndInstall(true, true);
   }
 
   public openReleasesPage(url?: string): void {

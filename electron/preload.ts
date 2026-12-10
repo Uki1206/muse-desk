@@ -8,6 +8,8 @@ import type {
   ContextActionEvent,
   DownloadItem,
   MuseDeskAPI,
+  SharedExtension,
+  SharedExtensionDraft,
   StageBounds,
   UpdateState,
 } from '../src/types';
@@ -64,6 +66,18 @@ const api: MuseDeskAPI = {
     ipcRenderer.invoke('theater:send-text', accountId, text, autoSend),
   theaterNewSideChat: (accountId: string) =>
     ipcRenderer.invoke('theater:new-side-chat', accountId),
+
+  addExtension: (draft: SharedExtensionDraft) =>
+    ipcRenderer.invoke('extensions:add', draft),
+  updateExtension: (id: string, patch: Partial<SharedExtension>) =>
+    ipcRenderer.invoke('extensions:update', id, patch),
+  deleteExtension: (id: string) => ipcRenderer.invoke('extensions:delete', id),
+  auditAccountExtensions: (accountId: string) =>
+    ipcRenderer.invoke('extensions:audit', accountId),
+  importExtensionsFromReply: (accountId: string) =>
+    ipcRenderer.invoke('extensions:import-reply', accountId),
+  syncExtensionToAccount: (extensionId: string, targetAccountId: string) =>
+    ipcRenderer.invoke('extensions:sync', extensionId, targetAccountId),
 
   testProxy: (proxyUrl: string) => ipcRenderer.invoke('proxy:test', proxyUrl),
 
