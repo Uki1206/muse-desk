@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
-import { AlertCircle, MoonStar, Plus, RefreshCw, Sparkles } from 'lucide-react';
-import { ACCENT_PALETTES } from '../constants';
+import { AlertCircle, MoonStar, Plus, RefreshCw } from 'lucide-react';
 import type { Account, AccountRuntimeState, SplitState } from '../types';
+import { DefaultMuseAvatar } from './DefaultMuseAvatar';
 
 interface StagePlaceholderProps {
   accounts: Account[];
@@ -55,7 +55,6 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
     window.addEventListener('pointerup', onUp);
   };
 
-  const palette = activeAccount ? ACCENT_PALETTES[activeAccount.color] : null;
   const showFrostedBackdrop = overlayActive && Boolean(backdropImage);
   const showEmpty = !showFrostedBackdrop && (accounts.length === 0 || !activeAccount);
   const showError =
@@ -69,7 +68,7 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
   return (
     <div
       ref={stageRef}
-      className="relative flex-1 min-w-0 min-h-0 rounded-[14px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--stage-shadow)] overflow-hidden flex items-center justify-center"
+      className="relative flex-1 min-w-0 min-h-0 rounded-[18px] bg-[var(--wf-page)] border border-[var(--wf-hairline)] shadow-[var(--wf-shadow-page)] overflow-hidden flex items-center justify-center"
     >
       {showFrostedBackdrop && backdropImage && (
         <img
@@ -78,43 +77,47 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
           className="absolute inset-0 w-full h-full object-cover blur-[10px] scale-[1.03] opacity-80 pointer-events-none select-none"
         />
       )}
+
       {showEmpty && (
         <div className="max-w-sm text-center px-6 py-8">
-          <div className="w-12 h-12 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-[#6B72F7] to-[#4E4BD8] flex items-center justify-center shadow-md">
-            <Sparkles className="w-6 h-6 text-white" />
+          <div className="mx-auto mb-4 flex justify-center">
+            <DefaultMuseAvatar color="sage" size={56} className="rounded-[14px] shadow-sm" />
           </div>
-          <h2 className="text-[16px] font-semibold text-[var(--text-primary)] mb-1.5">
-            欢迎使用 MuseDesk
+          <p className="text-[11px] font-medium uppercase tracking-[1.4px] text-[var(--wf-accent)] mb-1.5">
+            WARM FOLIO · MUSE WORKSPACE
+          </p>
+          <h2 className="font-editorial text-[24px] leading-tight text-[var(--wf-ink)] mb-2">
+            欢迎来到 Muse<em className="italic text-[var(--wf-accent)]">Desk</em>
           </h2>
-          <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)] mb-5">
-            每个账号拥有完全独立的 Cookie 与本地存储空间，支持同时在线、快捷键秒切与双屏并排对比。
+          <p className="text-[13px] leading-relaxed text-[var(--wf-secondary)] mb-5">
+            每个账号拥有完全独立的会话与本地存储空间，登录后会自动同步你的 Muse 形象与名称。
           </p>
           <button
             type="button"
             onClick={onAddAccount}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl text-[13px] font-medium text-white bg-[#5B5CE6] hover:bg-[#4E4BD8] shadow-sm transition-colors"
+            className="wf-press inline-flex items-center gap-1.5 h-10 px-5 rounded-full text-[13px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)] shadow-xs"
           >
             <Plus className="w-4 h-4" />
-            添加第一个 Muse 账号
+            添加第一个 Muse
           </button>
         </div>
       )}
 
       {showError && activeAccount && (
         <div className="max-w-md text-center px-6 py-8">
-          <div className="w-11 h-11 mx-auto mb-3.5 rounded-2xl bg-rose-500/10 flex items-center justify-center">
-            <AlertCircle className="w-5 h-5 text-rose-500" />
+          <div className="w-11 h-11 mx-auto mb-3.5 rounded-full bg-[var(--wf-flag)]/12 flex items-center justify-center">
+            <AlertCircle className="w-5 h-5 text-[var(--wf-flag)]" />
           </div>
-          <h3 className="text-[15px] font-semibold text-[var(--text-primary)] mb-1">
-            「{activeAccount.name}」页面加载失败
+          <h3 className="font-editorial text-[20px] text-[var(--wf-ink)] mb-1">
+            「{activeAccount.name}」页面未能打开
           </h3>
-          <p className="text-[12px] text-[var(--text-muted)] mb-4 break-all">
-            {activeRuntime?.errorMessage || '请检查网络连接或账号代理设置'}
+          <p className="text-[12px] text-[var(--wf-tertiary)] mb-5 break-all">
+            {activeRuntime?.errorMessage || '请检查网络连接或该账号的代理设置'}
           </p>
           <button
             type="button"
             onClick={() => onRetry(activeAccount.id)}
-            className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-xl text-[12.5px] font-medium text-white bg-[#5B5CE6] hover:bg-[#4E4BD8] transition-colors"
+            className="wf-press inline-flex items-center gap-1.5 h-9 px-4 rounded-full text-[12.5px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)]"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             重新加载
@@ -123,39 +126,49 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
       )}
 
       {showLoadingOrSleep && activeAccount && (
-        <div className="flex flex-col items-center gap-3 text-center px-6">
-          <div
-            className="w-11 h-11 rounded-2xl flex items-center justify-center text-white text-[15px] font-semibold shadow-sm animate-pulse"
-            style={{ background: palette?.gradient ?? '#5B5CE6' }}
-          >
-            {activeRuntime?.status === 'sleeping' ? (
-              <MoonStar className="w-5 h-5" />
+        <div className="flex flex-col items-center gap-3.5 text-center px-6">
+          <div className="relative">
+            {activeAccount.avatarUrl ? (
+              <img
+                src={activeAccount.avatarUrl}
+                alt={activeAccount.name}
+                className="w-12 h-12 rounded-[14px] object-cover border border-[var(--wf-hairline)] animate-pulse"
+              />
             ) : (
-              activeAccount.avatarText || activeAccount.name.slice(0, 1)
+              <DefaultMuseAvatar
+                color={activeAccount.color}
+                size={48}
+                className="rounded-[14px] animate-pulse"
+              />
+            )}
+            {activeRuntime?.status === 'sleeping' && (
+              <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[var(--wf-page)] border border-[var(--wf-hairline)] flex items-center justify-center">
+                <MoonStar className="w-3 h-3 text-[var(--wf-accent)]" />
+              </span>
             )}
           </div>
           <div>
-            <p className="text-[13.5px] font-medium text-[var(--text-primary)]">
+            <p className="font-editorial text-[17px] text-[var(--wf-ink)]">
               {activeRuntime?.status === 'sleeping'
-                ? `「${activeAccount.name}」已休眠，正在唤醒…`
-                : `正在载入「${activeAccount.name}」…`}
+                ? `正在唤醒「${activeAccount.name}」…`
+                : `正在打开「${activeAccount.name}」…`}
             </p>
-            <p className="text-[11.5px] text-[var(--text-muted)] mt-0.5">
-              独立隔离环境：{activeAccount.url}
+            <p className="text-[11.5px] text-[var(--wf-tertiary)] mt-0.5">
+              独立沙盒会话 · {activeAccount.url}
             </p>
           </div>
         </div>
       )}
 
-      {/* Draggable Split-Screen Divider Handle sitting inside the 8px gap between panes */}
+      {/* Draggable Split-Screen Divider Handle */}
       {split.enabled && split.primaryId && split.secondaryId && (
         <div
           onPointerDown={handleDividerPointerDown}
           title="拖拽调整分屏比例"
           style={{ left: `calc(${split.ratio * 100}% - 4px)` }}
-          className="absolute top-0 bottom-0 w-2 cursor-col-resize flex items-center justify-center bg-[var(--bg-shell)] hover:bg-[#5B5CE6]/15 transition-colors z-10"
+          className="absolute top-0 bottom-0 w-2 cursor-col-resize flex items-center justify-center bg-[var(--wf-canvas)] hover:bg-[var(--wf-accent-soft)] transition-colors z-10"
         >
-          <div className="w-[3px] h-9 rounded-full bg-[var(--border-strong)]" />
+          <div className="w-[3px] h-9 rounded-full bg-[var(--wf-border-strong)]" />
         </div>
       )}
     </div>

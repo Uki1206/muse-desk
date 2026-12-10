@@ -325,8 +325,8 @@ export const App: React.FC = () => {
 
   if (!snapshot) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[var(--bg-shell)] text-[var(--text-muted)] text-[13px]">
-        正在初始化 MuseDesk…
+      <div className="h-screen w-screen flex items-center justify-center bg-[var(--wf-canvas)] text-[var(--wf-secondary)] text-[13px]">
+        正在准备 MuseDesk…
       </div>
     );
   }
@@ -350,7 +350,7 @@ export const App: React.FC = () => {
     window.museDesk.updateSettings(patch);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[var(--bg-shell)] text-[var(--text-primary)] overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-[var(--wf-canvas)] text-[var(--wf-ink)] overflow-hidden">
       <TitleBar
         accounts={snapshot.accounts}
         focusedAccount={focusedAccount}
@@ -466,6 +466,7 @@ export const App: React.FC = () => {
         open={accountModalOpen}
         editingAccount={editingAccount}
         defaultUrl={snapshot.settings.defaultUrl}
+        nextIndex={snapshot.accounts.length + 1}
         onClose={() => {
           setAccountModalOpen(false);
           setEditingAccount(null);

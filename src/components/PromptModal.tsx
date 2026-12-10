@@ -93,22 +93,22 @@ export const PromptModal: React.FC<PromptModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[560px] max-h-[84vh] flex flex-col rounded-2xl bg-[var(--bg-modal)] border border-[var(--border-hairline)] shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between shrink-0">
+      <div className="w-full max-w-[560px] max-h-[84vh] flex flex-col rounded-[22px] bg-[var(--wf-page)] border border-[var(--wf-hairline)] shadow-[var(--wf-shadow-page)] overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--wf-hairline)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#5B5CE6]/12 flex items-center justify-center">
-              <Sparkles className="w-4 h-4 text-[#5B5CE6]" />
+            <div className="w-8 h-8 rounded-full bg-[var(--wf-accent-soft)] flex items-center justify-center">
+              <Sparkles className="w-4 h-4 text-[var(--wf-accent)]" />
             </div>
             <div>
-              <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-                常用提示词库
+              <h2 className="font-editorial text-[19px] text-[var(--wf-ink)]">
+                常用<em className="italic text-[var(--wf-accent)]">提示词库</em>
               </h2>
-              <p className="text-[11.5px] text-[var(--text-muted)]">
+              <p className="text-[11.5px] text-[var(--wf-secondary)]">
                 一键填入当前账号输入框，分屏模式下支持双屏同步填入对比
               </p>
             </div>
@@ -116,39 +116,39 @@ export const PromptModal: React.FC<PromptModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+            className="wf-press w-8 h-8 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Search + Add toolbar */}
-        <div className="px-5 py-3 border-b border-[var(--border-hairline)] flex items-center gap-2 shrink-0">
-          <div className="flex-1 h-8 px-2.5 rounded-xl bg-[var(--bg-pill)] flex items-center gap-2">
-            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+        <div className="px-5 py-3 border-b border-[var(--wf-hairline)] flex items-center gap-2 shrink-0">
+          <div className="flex-1 h-8 px-3 rounded-full bg-[var(--wf-well)] flex items-center gap-2">
+            <Search className="w-3.5 h-3.5 text-[var(--wf-tertiary)] shrink-0" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索提示词标题或内容…"
-              className="flex-1 bg-transparent text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none select-text"
+              className="flex-1 bg-transparent text-[12.5px] text-[var(--wf-ink)] placeholder:text-[var(--wf-tertiary)] outline-none select-text"
             />
           </div>
           <button
             type="button"
             onClick={startNew}
-            className="h-8 px-3 rounded-xl text-[12px] font-medium text-white bg-[#5B5CE6] hover:bg-[#4E4BD8] inline-flex items-center gap-1 shrink-0 transition-colors"
+            className="wf-press h-8 px-3.5 rounded-full text-[12px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)] inline-flex items-center gap-1 shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             新建模板
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto px-5 py-3 divide-y divide-[var(--wf-hairline)]">
           {showEditor && (
             <form
               onSubmit={(e) => void handleSave(e)}
-              className="p-3.5 rounded-xl bg-[var(--bg-pill)] border border-[#5B5CE6]/30 space-y-2.5"
+              className="pb-4 space-y-2.5"
             >
               <input
                 type="text"
@@ -156,26 +156,26 @@ export const PromptModal: React.FC<PromptModalProps> = ({
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
                 placeholder="提示词标题（如：代码审查 / 文案润色）"
-                className="w-full h-8 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] outline-none select-text"
+                className="w-full h-9 px-3.5 rounded-xl bg-[var(--wf-well)] text-[12.5px] text-[var(--wf-ink)] outline-none select-text"
               />
               <textarea
                 rows={4}
                 value={contentDraft}
                 onChange={(e) => setContentDraft(e.target.value)}
                 placeholder="输入提示词正文…"
-                className="w-full p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] outline-none resize-none select-text"
+                className="w-full p-3 rounded-xl bg-[var(--wf-well)] text-[12.5px] text-[var(--wf-ink)] outline-none resize-none select-text"
               />
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowEditor(false)}
-                  className="h-7 px-3 rounded-lg text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]"
+                  className="wf-press h-8 px-3.5 rounded-full text-[12px] text-[var(--wf-secondary)] hover:bg-[var(--wf-well)]"
                 >
                   取消
                 </button>
                 <button
                   type="submit"
-                  className="h-7 px-3 rounded-lg text-[12px] font-medium text-white bg-[#5B5CE6] hover:bg-[#4E4BD8]"
+                  className="wf-press h-8 px-4 rounded-full text-[12px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)]"
                 >
                   保存模板
                 </button>
@@ -184,17 +184,14 @@ export const PromptModal: React.FC<PromptModalProps> = ({
           )}
 
           {filtered.length === 0 ? (
-            <div className="py-10 text-center text-[12.5px] text-[var(--text-muted)]">
+            <div className="py-12 text-center text-[12.5px] text-[var(--wf-tertiary)]">
               暂无匹配的提示词模板，点击右上角「新建模板」添加
             </div>
           ) : (
             filtered.map((item) => (
-              <div
-                key={item.id}
-                className="p-3.5 rounded-xl bg-[var(--bg-pill)] border border-[var(--border-hairline)] space-y-2"
-              >
+              <div key={item.id} className="py-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+                  <span className="font-editorial text-[15.5px] text-[var(--wf-ink)] truncate">
                     {item.title}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
@@ -202,7 +199,7 @@ export const PromptModal: React.FC<PromptModalProps> = ({
                       type="button"
                       onClick={() => startEdit(item)}
                       title="编辑"
-                      className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--wf-tertiary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)]"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
@@ -210,14 +207,14 @@ export const PromptModal: React.FC<PromptModalProps> = ({
                       type="button"
                       onClick={() => void onDeletePrompt(item.id)}
                       title="删除"
-                      className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-rose-500 hover:bg-[var(--bg-surface)]"
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--wf-tertiary)] hover:text-[var(--wf-flag)] hover:bg-[var(--wf-well)]"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
 
-                <p className="text-[12px] text-[var(--text-secondary)] whitespace-pre-wrap line-clamp-3 leading-relaxed">
+                <p className="text-[12.5px] text-[var(--wf-secondary)] whitespace-pre-wrap line-clamp-3 leading-relaxed">
                   {item.content}
                 </p>
 
@@ -225,11 +222,11 @@ export const PromptModal: React.FC<PromptModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleCopy(item)}
-                    className="h-7 px-2.5 rounded-lg text-[11.5px] font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-hairline)] text-[var(--text-secondary)] inline-flex items-center gap-1 transition-colors"
+                    className="wf-press h-7 px-3 rounded-full text-[11.5px] font-medium bg-[var(--wf-chip)] hover:bg-[var(--wf-well-hover)] text-[var(--wf-secondary)] inline-flex items-center gap-1"
                   >
                     {copiedId === item.id ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-500" />
+                        <Check className="w-3 h-3 text-[var(--wf-accent)]" />
                         已复制
                       </>
                     ) : (
@@ -244,7 +241,7 @@ export const PromptModal: React.FC<PromptModalProps> = ({
                     type="button"
                     disabled={!hasActiveAccount}
                     onClick={() => void handleInsert(item.content, false)}
-                    className="h-7 px-2.5 rounded-lg text-[11.5px] font-medium text-white bg-[#5B5CE6] hover:bg-[#4E4BD8] disabled:opacity-40 inline-flex items-center gap-1 transition-colors"
+                    className="wf-press h-7 px-3 rounded-full text-[11.5px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)] disabled:opacity-40 inline-flex items-center gap-1"
                   >
                     <Send className="w-3 h-3" />
                     填入当前账号
@@ -254,7 +251,7 @@ export const PromptModal: React.FC<PromptModalProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleInsert(item.content, true)}
-                      className="h-7 px-2.5 rounded-lg text-[11.5px] font-medium text-white bg-emerald-600 hover:bg-emerald-500 inline-flex items-center gap-1 transition-colors"
+                      className="wf-press h-7 px-3 rounded-full text-[11.5px] font-medium text-white bg-[#C8641E] hover:opacity-90 inline-flex items-center gap-1"
                     >
                       <Columns2 className="w-3 h-3" />
                       双屏同步填入

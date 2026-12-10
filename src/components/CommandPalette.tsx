@@ -12,7 +12,7 @@ import {
   Sparkles,
   SunMoon,
 } from 'lucide-react';
-import { ACCENT_PALETTES } from '../constants';
+import { EDITORIAL_SWATCHES } from '../theme/tokens';
 import type { Account, SplitState } from '../types';
 
 interface CommandItem {
@@ -84,7 +84,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       label: `切换到 ${acct.name}`,
       sublabel: acct.note || acct.url,
       badge: i < 9 ? `Ctrl+${i + 1}` : undefined,
-      colorHex: ACCENT_PALETTES[acct.color].hex,
+      colorHex: (EDITORIAL_SWATCHES[acct.color] ?? EDITORIAL_SWATCHES.sage).hex,
       run: () => onSelectAccount(acct.id),
     }));
 
@@ -94,7 +94,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             id: `split-${acct.id}`,
             label: `在右侧分屏打开 ${acct.name}`,
             sublabel: split.enabled ? '替换当前右侧分屏账号' : '与当前账号并排对比',
-            icon: <Columns2 className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+            icon: <Columns2 className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
             run: () => onOpenInSplit(acct.id),
           }))
         : [];
@@ -106,13 +106,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               id: 'action-new-tab',
               label: '为当前账号新建子标签页',
               badge: 'Ctrl+T',
-              icon: <Plus className="w-3.5 h-3.5 text-[#5B5CE6]" />,
+              icon: <Plus className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
               run: onCreateTab,
             },
             {
               id: 'action-popout',
               label: '在独立窗口中弹出当前账号（副屏）',
-              icon: <ExternalLink className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+              icon: <ExternalLink className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
               run: onPopOutFocused,
             },
           ]
@@ -121,20 +121,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         id: 'action-prompts',
         label: '打开常用提示词库',
         badge: 'Ctrl+P',
-        icon: <Sparkles className="w-3.5 h-3.5 text-[#5B5CE6]" />,
+        icon: <Sparkles className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
         run: onOpenPromptLibrary,
       },
       {
         id: 'action-add',
         label: '添加新的 Muse 账号',
         badge: 'Ctrl+N',
-        icon: <Plus className="w-3.5 h-3.5 text-[#5B5CE6]" />,
+        icon: <Plus className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
         run: onAddAccount,
       },
       {
         id: 'action-top',
         label: isAlwaysOnTop ? '取消窗口置顶' : '将 MuseDesk 窗口置顶',
-        icon: <Pin className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+        icon: <Pin className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onToggleAlwaysOnTop,
       },
       ...(hasPin
@@ -143,7 +143,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               id: 'action-lock',
               label: '立即锁定应用',
               badge: 'Ctrl+L',
-              icon: <Lock className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+              icon: <Lock className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
               run: onLockApp,
             },
           ]
@@ -151,27 +151,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'action-hibernate',
         label: '休眠所有后台账号（释放内存）',
-        icon: <MoonStar className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+        icon: <MoonStar className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onHibernateInactive,
       },
       {
         id: 'action-theme',
-        label: '切换浅色 / 深色 / 跟随系统主题',
-        icon: <SunMoon className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+        label: '切换浅色纸感 / 深色浓缩 / 跟随系统主题',
+        icon: <SunMoon className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onCycleTheme,
       },
       {
         id: 'action-settings',
         label: '打开 MuseDesk 设置',
         badge: 'Ctrl+,',
-        icon: <Settings className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+        icon: <Settings className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onOpenSettings,
       },
       {
         id: 'action-check-updates',
         label: '检查软件更新',
         sublabel: '从 GitHub Releases 检查 MuseDesk 新版本',
-        icon: <RefreshCw className="w-3.5 h-3.5 text-[var(--text-secondary)]" />,
+        icon: <RefreshCw className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onCheckUpdates,
       },
     ];
@@ -217,14 +217,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] bg-black/30 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] bg-black/25 backdrop-blur-[2px] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[480px] rounded-2xl bg-[var(--bg-modal)] border border-[var(--border-hairline)] shadow-2xl overflow-hidden">
-        <div className="px-3.5 h-11 border-b border-[var(--border-hairline)] flex items-center gap-2.5">
-          <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+      <div className="w-full max-w-[490px] rounded-[20px] bg-[var(--wf-page)] border border-[var(--wf-hairline)] shadow-[var(--wf-shadow-page)] overflow-hidden">
+        <div className="px-4 h-12 border-b border-[var(--wf-hairline)] flex items-center gap-2.5">
+          <Search className="w-4 h-4 text-[var(--wf-tertiary)] shrink-0" />
           <input
             type="text"
             autoFocus
@@ -251,16 +251,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               }
             }}
             placeholder="快速切号、分屏或执行操作…"
-            className="flex-1 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none select-text"
+            className="flex-1 bg-transparent text-[13px] text-[var(--wf-ink)] placeholder:text-[var(--wf-tertiary)] outline-none select-text"
           />
-          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[var(--bg-pill)] text-[var(--text-muted)]">
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--wf-chip)] text-[var(--wf-secondary)]">
             ESC
           </span>
         </div>
 
-        <div className="max-h-[320px] overflow-y-auto p-1.5">
+        <div className="max-h-[330px] overflow-y-auto p-1.5">
           {items.length === 0 ? (
-            <div className="py-8 text-center text-[12.5px] text-[var(--text-muted)]">
+            <div className="py-8 text-center text-[12.5px] text-[var(--wf-tertiary)]">
               没有匹配的命令或账号
             </div>
           ) : (
@@ -272,8 +272,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 onClick={() => executeItem(item)}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition-colors ${
                   idx === clampedIdx
-                    ? 'bg-[#5B5CE6]/12 text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'
+                    ? 'bg-[var(--wf-accent-soft)] text-[var(--wf-ink)]'
+                    : 'text-[var(--wf-secondary)] hover:bg-[var(--wf-well)]'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -288,11 +288,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     </span>
                   )}
                   <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium text-[var(--text-primary)] truncate">
+                    <div className="text-[12.5px] font-medium text-[var(--wf-ink)] truncate">
                       {item.label}
                     </div>
                     {item.sublabel && (
-                      <div className="text-[11px] text-[var(--text-muted)] truncate">
+                      <div className="text-[11px] text-[var(--wf-tertiary)] truncate">
                         {item.sublabel}
                       </div>
                     )}
@@ -300,7 +300,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 </div>
 
                 {item.badge && (
-                  <span className="shrink-0 text-[10.5px] px-1.5 py-0.5 rounded-md bg-[var(--bg-pill)] text-[var(--text-muted)]">
+                  <span className="shrink-0 text-[10.5px] px-2 py-0.5 rounded-full bg-[var(--wf-chip)] text-[var(--wf-secondary)]">
                     {item.badge}
                   </span>
                 )}

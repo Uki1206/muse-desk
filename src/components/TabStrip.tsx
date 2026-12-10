@@ -24,7 +24,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
   if (tabs.length <= 1) return null;
 
   return (
-    <div className="mb-1.5 h-8 flex items-center gap-1.5 overflow-x-auto shrink-0 pr-1">
+    <div className="mb-2 h-8 px-1 rounded-full bg-[var(--wf-well)] border border-[var(--wf-hairline)] flex items-center gap-1 overflow-x-auto shrink-0">
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId;
         return (
@@ -32,10 +32,10 @@ export const TabStrip: React.FC<TabStripProps> = ({
             key={tab.id}
             onClick={() => onSwitchTab(accountId, tab.id)}
             title={tab.url}
-            className={`group h-7 max-w-[200px] min-w-[110px] pl-2.5 pr-1.5 rounded-lg flex items-center gap-1.5 cursor-pointer transition-all text-[11.5px] shrink-0 ${
+            className={`group h-6.5 max-w-[200px] min-w-[110px] pl-2.5 pr-1.5 rounded-full flex items-center gap-1.5 cursor-pointer transition-all text-[11.5px] shrink-0 ${
               isActive
-                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium shadow-xs ring-1 ring-[var(--border-hairline)]'
-                : 'bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:bg-[var(--bg-pill-hover)] hover:text-[var(--text-primary)]'
+                ? 'bg-[var(--wf-page)] text-[var(--wf-ink)] font-semibold shadow-xs'
+                : 'text-[var(--wf-secondary)] hover:text-[var(--wf-ink)]'
             }`}
           >
             {tab.loading ? (
@@ -57,7 +57,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                 onCloseTab(accountId, tab.id);
               }}
               title="关闭标签页 (Ctrl+W)"
-              className="w-4 h-4 rounded flex items-center justify-center opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-opacity"
+              className="w-4 h-4 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 text-[var(--wf-tertiary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)] transition-opacity"
             >
               <X className="w-3 h-3" />
             </button>
@@ -69,7 +69,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
         type="button"
         onClick={() => onCreateTab(accountId)}
         title="新建子标签页 (Ctrl+T)"
-        className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] shrink-0 transition-colors"
+        className="w-6.5 h-6.5 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-page)] shrink-0 transition-colors"
       >
         <Plus className="w-3.5 h-3.5" />
       </button>

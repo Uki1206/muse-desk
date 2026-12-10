@@ -16,6 +16,9 @@ export interface Account {
   url: string;
   color: AccentColorKey;
   avatarText: string;
+  avatarUrl?: string;
+  customName?: boolean;
+  customAvatar?: boolean;
   note: string;
   pinned: boolean;
   proxyUrl: string;
@@ -70,6 +73,7 @@ export interface AppSettings {
   enableMica: boolean;
   pinHash: string;
   autoLockMinutes: number;
+  preloadAccounts: boolean;
 }
 
 export interface SplitState {
@@ -178,6 +182,7 @@ export interface MuseDeskAPI {
   hibernateAccount: (id: string) => Promise<void>;
   hibernateInactive: () => Promise<void>;
   clearAccountSession: (id: string) => Promise<void>;
+  syncAccountProfile: (accountId: string) => Promise<{ name?: string; avatarUrl?: string } | null>;
 
   setSplitEnabled: (enabled: boolean, secondaryId?: string | null) => Promise<void>;
   setFocusedPane: (pane: 'primary' | 'secondary') => Promise<void>;

@@ -1,33 +1,76 @@
-import React, { useEffect, useState } from 'react';
-import { Activity, Check, Pin, ShieldCheck, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  Check,
+  ImagePlus,
+  Pin,
+  RotateCcw,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { ACCENT_LIST, URL_PRESETS } from '../constants';
+import { EDITORIAL_SWATCHES } from '../theme/tokens';
 import type { AccentColorKey, Account, AccountDraft, ProxyTestResult } from '../types';
+import { DefaultMuseAvatar } from './DefaultMuseAvatar';
 
 interface AccountModalProps {
   open: boolean;
   editingAccount: Account | null;
   defaultUrl: string;
+  nextIndex: number;
   onClose: () => void;
   onSave: (draft: AccountDraft, editingId?: string) => Promise<void>;
+}
+
+function resizeImageFileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('无法解析图片'));
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 96;
+        canvas.height = 96;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas 不可用'));
+          return;
+        }
+        const scale = Math.max(96 / img.width, 96 / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, (96 - w) / 2, (96 - h) / 2, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.88));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
   open,
   editingAccount,
   defaultUrl,
+  nextIndex,
   onClose,
   onSave,
 }) => {
   const [name, setName] = useState('');
   const [url, setUrl] = useState(defaultUrl);
-  const [avatarText, setAvatarText] = useState('M');
-  const [color, setColor] = useState<AccentColorKey>('iris');
+  const [color, setColor] = useState<AccentColorKey>('sage');
+  const [avatarUrl, setAvatarUrl] = useState<string | undefined>(undefined);
+  const [customName, setCustomName] = useState(false);
+  const [customAvatar, setCustomAvatar] = useState(false);
   const [note, setNote] = useState('');
   const [proxyUrl, setProxyUrl] = useState('');
   const [pinned, setPinned] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testingProxy, setTestingProxy] = useState(false);
   const [proxyResult, setProxyResult] = useState<ProxyTestResult | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -35,35 +78,69 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     if (editingAccount) {
       setName(editingAccount.name);
       setUrl(editingAccount.url);
-      setAvatarText(editingAccount.avatarText);
       setColor(editingAccount.color);
+      setAvatarUrl(editingAccount.avatarUrl);
+      setCustomName(Boolean(editingAccount.customName));
+      setCustomAvatar(Boolean(editingAccount.customAvatar));
       setNote(editingAccount.note);
       setProxyUrl(editingAccount.proxyUrl);
       setPinned(editingAccount.pinned);
     } else {
-      setName('');
+      const idx = Math.max(1, nextIndex);
+      setName(`Muse ${idx}`);
       setUrl(defaultUrl || 'https://muse.ai');
-      setAvatarText('M');
-      setColor('iris');
+      setColor(ACCENT_LIST[(idx - 1) % ACCENT_LIST.length]?.key ?? 'sage');
+      setAvatarUrl(undefined);
+      setCustomName(false);
+      setCustomAvatar(false);
       setNote('');
       setProxyUrl('');
       setPinned(false);
     }
-  }, [open, editingAccount, defaultUrl]);
+  }, [open, editingAccount, defaultUrl, nextIndex]);
 
   if (!open) return null;
 
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await resizeImageFileToDataUrl(file);
+      setAvatarUrl(dataUrl);
+      setCustomAvatar(true);
+    } catch {
+      // Ignore unreadable image
+    }
+  };
+
+  const handleResetAutoSync = async () => {
+    setCustomName(false);
+    setCustomAvatar(false);
+    setAvatarUrl(undefined);
+    if (editingAccount) {
+      const synced = await window.museDesk.syncAccountProfile(editingAccount.id);
+      if (synced?.name) setName(synced.name);
+      if (synced?.avatarUrl) setAvatarUrl(synced.avatarUrl);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const finalName = name.trim() || '新 Muse 账号';
-    const finalAvatar = (avatarText.trim() || finalName.slice(0, 1)).slice(0, 2);
+    const finalName = name.trim() || `Muse ${nextIndex}`;
+    const isAutoPlaceholder = /^Muse\s+\d+$/i.test(finalName);
     setSaving(true);
     try {
       await onSave(
         {
           name: finalName,
           url: url.trim() || 'https://muse.ai',
-          avatarText: finalAvatar,
+          avatarText: finalName.slice(0, 1).toUpperCase(),
+          avatarUrl,
+          customName: editingAccount
+            ? customName || finalName !== editingAccount.name
+            : !isAutoPlaceholder,
+          customAvatar,
           color,
           note: note.trim(),
           proxyUrl: proxyUrl.trim(),
@@ -83,64 +160,86 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[460px] rounded-2xl bg-[var(--bg-modal)] border border-[var(--border-hairline)] shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between">
+      <div className="w-full max-w-[476px] rounded-[22px] bg-[var(--wf-page)] border border-[var(--wf-hairline)] shadow-[var(--wf-shadow-page)] overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--wf-hairline)] flex items-center justify-between">
           <div>
-            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <h2 className="font-editorial text-[19px] text-[var(--wf-ink)]">
               {editingAccount ? `编辑「${editingAccount.name}」` : '添加独立 Muse 账号'}
             </h2>
-            <p className="text-[11.5px] text-[var(--text-muted)] mt-0.5">
-              自动分配独立 Session 分区，Cookie 与登录态完全隔离
+            <p className="text-[11.5px] text-[var(--wf-secondary)] mt-0.5">
+              登录后将自动同步该账号的 Muse 形象与名称，Cookie 完全隔离
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+            className="wf-press w-8 h-8 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {/* Name + Avatar */}
-          <div className="grid grid-cols-[1fr_92px] gap-3">
-            <div>
-              <label className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1.5">
-                账号名称
-              </label>
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4">
+          {/* Avatar preview + Name */}
+          <div className="flex items-center gap-3.5">
+            <div className="relative shrink-0">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={name}
+                  className="w-14 h-14 rounded-[14px] object-cover border border-[var(--wf-hairline)] bg-[var(--wf-well)]"
+                />
+              ) : (
+                <DefaultMuseAvatar color={color} size={56} className="rounded-[14px]" />
+              )}
+              <button
+                type="button"
+                onClick={() => avatarInputRef.current?.click()}
+                title="自定义上传 Muse 形象图片"
+                className="wf-press absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[var(--wf-page)] border border-[var(--wf-hairline)] shadow-xs flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)]"
+              >
+                <ImagePlus className="w-3 h-3" />
+              </button>
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={(e) => void handleAvatarUpload(e)}
+                className="hidden"
+              />
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[12px] font-medium text-[var(--wf-secondary)]">
+                  Muse 名称（留默认则登录后自动同步）
+                </label>
+                {editingAccount && (customName || customAvatar) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleResetAutoSync()}
+                    className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[var(--wf-accent)] hover:underline"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    恢复自动同步
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 autoFocus
                 value={name}
                 onChange={(e) => {
-                  const v = e.target.value;
-                  setName(v);
-                  if (!editingAccount && v.trim()) {
-                    setAvatarText(v.trim().slice(0, 1));
-                  }
+                  setName(e.target.value);
+                  setCustomName(true);
                 }}
-                placeholder="例如：主力号 / 设计师号"
-                className="w-full h-9 px-3 rounded-xl bg-[var(--bg-pill)] border border-transparent focus:border-[#5B5CE6]/50 focus:bg-[var(--bg-surface)] text-[13px] text-[var(--text-primary)] outline-none select-text transition-all"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1.5">
-                徽章文字
-              </label>
-              <input
-                type="text"
-                maxLength={2}
-                value={avatarText}
-                onChange={(e) => setAvatarText(e.target.value)}
-                placeholder="M"
-                className="w-full h-9 px-3 rounded-xl bg-[var(--bg-pill)] border border-transparent focus:border-[#5B5CE6]/50 focus:bg-[var(--bg-surface)] text-[13px] text-center font-semibold text-[var(--text-primary)] outline-none select-text transition-all"
+                placeholder={`Muse ${nextIndex}`}
+                className="w-full h-9 px-3.5 rounded-xl bg-[var(--wf-well)] border border-transparent focus:border-[var(--wf-accent)] focus:bg-[var(--wf-page)] text-[13px] text-[var(--wf-ink)] outline-none select-text transition-all"
               />
             </div>
           </div>
@@ -148,7 +247,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           {/* URL & Presets */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-[12px] font-medium text-[var(--text-secondary)]">
+              <label className="text-[12px] font-medium text-[var(--wf-secondary)]">
                 访问网址
               </label>
               <div className="flex items-center gap-1">
@@ -157,10 +256,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     key={preset.url}
                     type="button"
                     onClick={() => setUrl(preset.url)}
-                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium transition-colors ${
+                    className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-medium transition-colors ${
                       url === preset.url
-                        ? 'bg-[#5B5CE6]/15 text-[#5B5CE6]'
-                        : 'bg-[var(--bg-pill)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--wf-accent-soft)] text-[var(--wf-accent)]'
+                        : 'bg-[var(--wf-chip)] text-[var(--wf-secondary)] hover:text-[var(--wf-ink)]'
                     }`}
                   >
                     {preset.label}
@@ -173,18 +272,19 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://muse.ai"
-              className="w-full h-9 px-3 rounded-xl bg-[var(--bg-pill)] border border-transparent focus:border-[#5B5CE6]/50 focus:bg-[var(--bg-surface)] text-[12.5px] text-[var(--text-primary)] outline-none select-text transition-all"
+              className="w-full h-9 px-3.5 rounded-xl bg-[var(--wf-well)] border border-transparent focus:border-[var(--wf-accent)] focus:bg-[var(--wf-page)] text-[12.5px] text-[var(--wf-ink)] outline-none select-text transition-all"
             />
           </div>
 
-          {/* Color Palette */}
+          {/* Flat Editorial Swatch Palette */}
           <div>
-            <label className="block text-[12px] font-medium text-[var(--text-secondary)] mb-2">
-              专属标识色
+            <label className="block text-[12px] font-medium text-[var(--wf-secondary)] mb-2">
+              底色徽标（未同步形象时使用）
             </label>
             <div className="flex items-center gap-2">
               {ACCENT_LIST.map((item) => {
                 const selected = item.key === color;
+                const swatch = EDITORIAL_SWATCHES[item.key];
                 return (
                   <button
                     key={item.key}
@@ -192,9 +292,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     title={item.label}
                     onClick={() => setColor(item.key)}
                     className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform ${
-                      selected ? 'scale-110 ring-2 ring-offset-2 ring-[var(--text-primary)]/30' : 'hover:scale-105'
+                      selected
+                        ? 'scale-110 ring-2 ring-offset-2 ring-[var(--wf-ink)]/35'
+                        : 'hover:scale-105'
                     }`}
-                    style={{ background: item.gradient }}
+                    style={{ backgroundColor: swatch.backdrop }}
                   >
                     {selected && <Check className="w-3.5 h-3.5 text-white" />}
                   </button>
@@ -206,21 +308,21 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           {/* Note & Optional Proxy */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1.5">
+              <label className="block text-[12px] font-medium text-[var(--wf-secondary)] mb-1.5">
                 备注 / 邮箱（可选）
               </label>
               <input
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="例如：alex@gmail.com"
-                className="w-full h-9 px-3 rounded-xl bg-[var(--bg-pill)] border border-transparent focus:border-[#5B5CE6]/50 focus:bg-[var(--bg-surface)] text-[12.5px] text-[var(--text-primary)] outline-none select-text transition-all"
+                placeholder="例如：个人 / 工作"
+                className="w-full h-9 px-3.5 rounded-xl bg-[var(--wf-well)] border border-transparent focus:border-[var(--wf-accent)] focus:bg-[var(--wf-page)] text-[12.5px] text-[var(--wf-ink)] outline-none select-text transition-all"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-[12px] font-medium text-[var(--text-secondary)]">
+                <label className="text-[12px] font-medium text-[var(--wf-secondary)]">
                   独立代理（可选）
                 </label>
                 <button
@@ -235,7 +337,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       setTestingProxy(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#5B5CE6] hover:underline disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[var(--wf-accent)] hover:underline disabled:opacity-50"
                 >
                   <Activity className="w-3 h-3" />
                   {testingProxy ? '测速中…' : '测速'}
@@ -249,12 +351,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   setProxyResult(null);
                 }}
                 placeholder="http://127.0.0.1:7890"
-                className="w-full h-9 px-3 rounded-xl bg-[var(--bg-pill)] border border-transparent focus:border-[#5B5CE6]/50 focus:bg-[var(--bg-surface)] text-[12.5px] text-[var(--text-primary)] outline-none select-text transition-all"
+                className="w-full h-9 px-3.5 rounded-xl bg-[var(--wf-well)] border border-transparent focus:border-[var(--wf-accent)] focus:bg-[var(--wf-page)] text-[12.5px] text-[var(--wf-ink)] outline-none select-text transition-all"
               />
               {proxyResult && (
                 <p
                   className={`text-[10.5px] mt-1 ${
-                    proxyResult.ok ? 'text-emerald-600' : 'text-rose-500'
+                    proxyResult.ok ? 'text-[var(--wf-accent)]' : 'text-[var(--wf-flag)]'
                   }`}
                 >
                   {proxyResult.ok
@@ -266,14 +368,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           </div>
 
           {/* Pin toggle */}
-          <label className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-[var(--bg-pill)] cursor-pointer">
+          <label className="flex items-center justify-between py-2 border-t border-[var(--wf-hairline)] cursor-pointer">
             <div className="flex items-center gap-2">
-              <Pin className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+              <Pin className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />
               <div>
-                <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                <div className="text-[12.5px] font-medium text-[var(--wf-ink)]">
                   置顶防休眠
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="text-[11px] text-[var(--wf-tertiary)]">
                   开启后不参与自动或一键后台休眠，保持随时在线
                 </div>
               </div>
@@ -282,27 +384,27 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               type="checkbox"
               checked={pinned}
               onChange={(e) => setPinned(e.target.checked)}
-              className="w-4 h-4 accent-[#5B5CE6]"
+              className="w-4 h-4 accent-[var(--wf-accent)]"
             />
           </label>
 
-          <div className="pt-1 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+          <div className="pt-2 border-t border-[var(--wf-hairline)] flex items-center justify-between">
+            <span className="inline-flex items-center gap-1 text-[11px] text-[var(--wf-tertiary)]">
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--wf-accent)]" />
               独立沙盒分区，绝不串号
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-8 px-3.5 rounded-xl text-[12.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
+                className="wf-press h-9 px-4 rounded-full text-[12.5px] font-medium text-[var(--wf-secondary)] hover:bg-[var(--wf-well)]"
               >
                 取消
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="h-8 px-4 rounded-xl text-[12.5px] font-medium text-white bg-[#5B5CE6] hover:bg-[#4E4BD8] disabled:opacity-60 shadow-sm transition-colors"
+                className="wf-press h-9 px-5 rounded-full text-[12.5px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)] disabled:opacity-60"
               >
                 {saving ? '保存中…' : editingAccount ? '保存修改' : '创建并打开'}
               </button>

@@ -32,6 +32,8 @@ const api: MuseDeskAPI = {
   hibernateAccount: (id: string) => ipcRenderer.invoke('account:hibernate', id),
   hibernateInactive: () => ipcRenderer.invoke('account:hibernate-inactive'),
   clearAccountSession: (id: string) => ipcRenderer.invoke('account:clear-session', id),
+  syncAccountProfile: (accountId: string) =>
+    ipcRenderer.invoke('account:sync-profile', accountId),
 
   setSplitEnabled: (enabled: boolean, secondaryId?: string | null) =>
     ipcRenderer.invoke('split:set-enabled', enabled, secondaryId),

@@ -21,6 +21,7 @@ import type {
   StageBounds,
 } from '../src/types';
 import { showWebContextMenu } from './menu';
+import { extractAndSyncProfile } from './profileSync';
 import { ConfigStore } from './store';
 
 interface TabInstance {
@@ -58,12 +59,20 @@ function isLoginPageUrl(url: string): boolean {
   return /\/(login|signin|sign-in|auth\/login|passport)\b/i.test(url);
 }
 
+function isPlaceholderAccountName(name: string): boolean {
+  return /^(Muse\s+\d+|主力号|备用号|新\s*Muse\s*账号)$/i.test(name.trim());
+}
+
 export class ViewManager {
   private mainWindow: BrowserWindow;
   private store: ConfigStore;
   private accountTabs = new Map<string, AccountTabGroup>();
   private runtime = new Map<string, AccountRuntimeState>();
   private registeredSessions = new Set<string>();
+  private appliedProxies = new Map<string, string>();
+  private profileSyncTimers = new Map<string, NodeJS.Timeout[]>();
+  private prewarmTimers: NodeJS.Timeout[] = [];
+  private prewarmTriggered = false;
   private popoutWindows = new Set<BrowserWindow>();
   private stageBounds: StageBounds = { x: 0, y: 0, width: 0, height: 0 };
   private overlayVisible = false;
@@ -190,9 +199,13 @@ export class ViewManager {
 
   private async applyProxyForAccount(account: Account): Promise<void> {
     const partition = this.getPartition(account.id);
-    const ses = session.fromPartition(partition);
     const effectiveProxy =
       account.proxyUrl.trim() || this.store.getSettings().globalProxyUrl.trim();
+    if (this.appliedProxies.get(partition) === effectiveProxy) {
+      return;
+    }
+    this.appliedProxies.set(partition, effectiveProxy);
+    const ses = session.fromPartition(partition);
     if (effectiveProxy) {
       await ses.setProxy({ proxyRules: effectiveProxy });
     } else {
@@ -361,6 +374,8 @@ export class ViewManager {
     wc.setUserAgent(cleanUserAgent(wc.getUserAgent()));
     wc.setAudioMuted(account.muted);
     wc.setZoomFactor(account.zoomFactor || 1);
+    // Keep background prewarmed views unthrottled until first load completes
+    wc.setBackgroundThrottling(false);
 
     this.configurePopupRouting(wc, partition, this.mainWindow, account.id);
     this.attachInputShortcuts(wc, account.id);
@@ -389,6 +404,9 @@ export class ViewManager {
         } else {
           tab.hadAuthenticatedPage = true;
           rt.authExpired = false;
+          if (isActiveTab()) {
+            this.scheduleProfileSync(account.id);
+          }
         }
       }
 
@@ -414,12 +432,16 @@ export class ViewManager {
 
     wc.on('did-stop-loading', () => {
       tab.loading = false;
+      wc.setBackgroundThrottling(true);
       const rt = this.runtime.get(account.id);
       if (rt && isActiveTab() && rt.status !== 'error') {
         rt.status = 'active';
       }
       wc.setZoomFactor(this.store.getAccount(account.id)?.zoomFactor || 1);
       syncNav();
+      if (isActiveTab()) {
+        this.scheduleProfileSync(account.id);
+      }
     });
 
     wc.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -505,6 +527,82 @@ export class ViewManager {
     this.syncTabListToRuntime(account.id);
     this.emitSnapshot();
     return firstTab;
+  }
+
+  public schedulePrewarm(): void {
+    if (this.prewarmTriggered || !this.store.getSettings().preloadAccounts) return;
+    this.prewarmTriggered = true;
+
+    const activeId = this.store.getAll().activeAccountId;
+    const candidates = this.store
+      .getAccounts()
+      .filter((a) => a.id !== activeId && !this.accountTabs.has(a.id))
+      .slice(0, 3);
+
+    candidates.forEach((acct, idx) => {
+      const timer = setTimeout(() => {
+        if (this.mainWindow.isDestroyed()) return;
+        if (!this.store.getSettings().preloadAccounts) return;
+        if (!this.accountTabs.has(acct.id)) {
+          void this.ensureAccountHasTab(acct);
+        }
+      }, 1200 + idx * 500);
+      this.prewarmTimers.push(timer);
+    });
+  }
+
+  private clearProfileSyncTimers(accountId: string): void {
+    const timers = this.profileSyncTimers.get(accountId);
+    if (timers) {
+      for (const t of timers) clearTimeout(t);
+      this.profileSyncTimers.delete(accountId);
+    }
+  }
+
+  private scheduleProfileSync(accountId: string): void {
+    this.clearProfileSyncTimers(accountId);
+    const t1 = setTimeout(() => void this.syncAccountProfile(accountId, false), 2200);
+    const t2 = setTimeout(() => void this.syncAccountProfile(accountId, false), 6500);
+    this.profileSyncTimers.set(accountId, [t1, t2]);
+  }
+
+  public async syncAccountProfile(
+    accountId: string,
+    force = false
+  ): Promise<{ name?: string; avatarUrl?: string } | null> {
+    const account = this.store.getAccount(accountId);
+    if (!account) return null;
+    const activeTab = this.getActiveTab(accountId);
+    if (!activeTab || activeTab.view.webContents.isDestroyed()) return null;
+
+    const currentUrl = activeTab.view.webContents.getURL() || account.url;
+    if (!force && isLoginPageUrl(currentUrl)) return null;
+
+    const ses = session.fromPartition(this.getPartition(accountId));
+    const profile = await extractAndSyncProfile(activeTab.view.webContents, ses);
+    if (!profile) return null;
+
+    const patch: Partial<Account> = {};
+    if (
+      profile.name &&
+      (force || !account.customName || isPlaceholderAccountName(account.name))
+    ) {
+      patch.name = profile.name;
+      patch.avatarText = profile.name.slice(0, 1).toUpperCase();
+      if (force) patch.customName = false;
+    }
+
+    if (profile.avatarUrl && (force || !account.customAvatar)) {
+      patch.avatarUrl = profile.avatarUrl;
+      if (force) patch.customAvatar = false;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      this.store.updateAccount(accountId, patch);
+      this.emitSnapshot();
+    }
+
+    return profile;
   }
 
   public async createTab(accountId?: string, url?: string): Promise<void> {
@@ -1226,6 +1324,11 @@ export class ViewManager {
     this.hibernateTimer = null;
     this.metricsTimer = null;
     this.cooldownTimer = null;
+    for (const t of this.prewarmTimers) clearTimeout(t);
+    this.prewarmTimers = [];
+    for (const id of Array.from(this.profileSyncTimers.keys())) {
+      this.clearProfileSyncTimers(id);
+    }
 
     for (const group of this.accountTabs.values()) {
       for (const tab of group.tabs) {

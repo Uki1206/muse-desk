@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enableMica: true,
   pinHash: '',
   autoLockMinutes: 0,
+  preloadAccounts: true,
 };
 
 export const DEFAULT_SPLIT: SplitState = {
@@ -49,11 +50,11 @@ function createStarterAccounts(): Account[] {
   return [
     {
       id: crypto.randomUUID(),
-      name: '主力号',
+      name: 'Muse 1',
       url: 'https://muse.ai',
-      color: 'iris',
-      avatarText: '主',
-      note: '常用工作账号',
+      color: 'sage',
+      avatarText: '1',
+      note: '',
       pinned: true,
       proxyUrl: '',
       zoomFactor: 1,
@@ -62,11 +63,11 @@ function createStarterAccounts(): Account[] {
     },
     {
       id: crypto.randomUUID(),
-      name: '备用号',
+      name: 'Muse 2',
       url: 'https://muse.ai',
-      color: 'sage',
-      avatarText: '备',
-      note: '第二个 Muse 账号',
+      color: 'amber',
+      avatarText: '2',
+      note: '',
       pinned: false,
       proxyUrl: '',
       zoomFactor: 1,
@@ -338,13 +339,16 @@ export class ConfigStore {
       }
       const imported: Account[] = parsed.accounts.map((item, idx) => ({
         id: typeof item.id === 'string' && item.id ? item.id : crypto.randomUUID(),
-        name: typeof item.name === 'string' && item.name ? item.name : `账号 ${idx + 1}`,
+        name: typeof item.name === 'string' && item.name ? item.name : `Muse ${idx + 1}`,
         url: typeof item.url === 'string' && item.url ? item.url : DEFAULT_SETTINGS.defaultUrl,
-        color: (item.color as Account['color']) ?? 'iris',
+        color: (item.color as Account['color']) ?? 'sage',
         avatarText:
           typeof item.avatarText === 'string' && item.avatarText
             ? item.avatarText.slice(0, 2)
-            : 'M',
+            : String(idx + 1),
+        avatarUrl: typeof item.avatarUrl === 'string' ? item.avatarUrl : undefined,
+        customName: Boolean(item.customName),
+        customAvatar: Boolean(item.customAvatar),
         note: typeof item.note === 'string' ? item.note : '',
         pinned: Boolean(item.pinned),
         proxyUrl: typeof item.proxyUrl === 'string' ? item.proxyUrl : '',

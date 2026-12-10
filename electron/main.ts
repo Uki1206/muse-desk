@@ -106,7 +106,7 @@ function applyMicaToWindow(win: BrowserWindow, enable: boolean): boolean {
     const isDark =
       settings.theme === 'dark' ||
       (settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
-    win.setBackgroundColor(isDark ? '#111216' : '#F4F5F8');
+    win.setBackgroundColor(isDark ? '#150E07' : '#F5EFE1');
     return false;
   } catch {
     return false;
@@ -157,7 +157,7 @@ function createWindow(): void {
     frame: false,
     show: false,
     icon: appIcon,
-    backgroundColor: isDark ? '#111216' : '#F4F5F8',
+    backgroundColor: isDark ? '#150E07' : '#F5EFE1',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -233,6 +233,7 @@ function createWindow(): void {
     if (split.enabled && split.primaryId && split.secondaryId) {
       void viewManager.setSplitEnabled(true, split.secondaryId);
     }
+    viewManager.schedulePrewarm();
     updateService.scheduleStartupCheck(settings.autoCheckUpdates);
   });
 
@@ -293,6 +294,9 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('account:clear-session', (_e, id: string) =>
     viewManager.clearAccountSession(id)
+  );
+  ipcMain.handle('account:sync-profile', (_e, accountId: string) =>
+    viewManager.syncAccountProfile(accountId, true)
   );
 
   ipcMain.handle('split:set-enabled', (_e, enabled: boolean, secondaryId?: string | null) =>

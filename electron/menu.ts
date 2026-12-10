@@ -89,6 +89,11 @@ export function showAccountContextMenu(
     },
     { type: 'separator' },
     {
+      label: '从当前页面同步形象与名称',
+      enabled: !isSleeping,
+      click: () => void viewManager.syncAccountProfile(accountId, true),
+    },
+    {
       label: '编辑账号设置…',
       click: () => {
         mainWindow.webContents.send('context:action', {
