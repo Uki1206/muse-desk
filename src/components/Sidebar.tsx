@@ -9,7 +9,6 @@ import {
   Pin,
   Plus,
   Settings,
-  Sparkles,
   Sun,
   SunMoon,
   VolumeX,
@@ -36,7 +35,6 @@ interface SidebarProps {
   onOpenInSplit: (id: string) => void;
   onReorderAccounts: (orderedIds: string[]) => void;
   onAddAccount: () => void;
-  onOpenPromptLibrary: () => void;
   onHibernateInactive: () => void;
   onSetTheme: (mode: ThemeMode) => void;
   onOpenSettings: () => void;
@@ -74,7 +72,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenInSplit,
   onReorderAccounts,
   onAddAccount,
-  onOpenPromptLibrary,
   onHibernateInactive,
   onSetTheme,
   onOpenSettings,
@@ -346,28 +343,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Structured Studio Dock */}
       <div className="pt-3 mt-2 border-t border-[var(--wf-hairline)] flex flex-col gap-2">
         {!collapsed && (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={onOpenPromptLibrary}
-              title="常用提示词库 (Ctrl+P)"
-              className="wf-press h-8 px-2.5 rounded-xl bg-[var(--wf-well)]/80 hover:bg-[var(--wf-well)] border border-[var(--wf-hairline)] flex items-center justify-center gap-1.5 text-[11.5px] font-medium text-[var(--wf-ink)]"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[var(--wf-accent)]" />
-              <span>提示词库</span>
-            </button>
-            <button
-              type="button"
-              onClick={onHibernateInactive}
-              title="休眠所有非当前显示的后台账号"
-              className="wf-press h-8 px-2.5 rounded-xl bg-[var(--wf-well)]/80 hover:bg-[var(--wf-well)] border border-[var(--wf-hairline)] flex items-center justify-center gap-1 text-[11.5px] font-medium text-[var(--wf-secondary)] hover:text-[var(--wf-ink)]"
-            >
+          <button
+            type="button"
+            onClick={onHibernateInactive}
+            title="休眠所有非当前显示的后台账号"
+            className="wf-press h-8 px-3 rounded-full bg-[var(--wf-well)]/85 hover:bg-[var(--wf-well)] border border-[var(--wf-hairline)] flex items-center justify-between text-[11.5px] font-medium text-[var(--wf-secondary)] hover:text-[var(--wf-ink)]"
+          >
+            <span className="inline-flex items-center gap-1.5">
               <MoonStar className="w-3.5 h-3.5 text-[var(--wf-accent)] shrink-0" />
-              <span className="truncate tabular-nums">
-                {totalMemoryMB > 0 ? `休眠 · ${totalMemoryMB}M` : '休眠后台'}
-              </span>
-            </button>
-          </div>
+              <span>休眠后台账号</span>
+            </span>
+            <span className="tabular-nums text-[10.5px] text-[var(--wf-tertiary)]">
+              {totalMemoryMB > 0 ? `${totalMemoryMB} MB` : '省电模式'}
+            </span>
+          </button>
         )}
 
         <button

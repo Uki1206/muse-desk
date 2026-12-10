@@ -4,7 +4,6 @@ import { CommandPalette } from './components/CommandPalette';
 import { DownloadBar } from './components/DownloadBar';
 import { FindBar } from './components/FindBar';
 import { LockScreen } from './components/LockScreen';
-import { PromptModal } from './components/PromptModal';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { SplitBar } from './components/SplitBar';
@@ -34,11 +33,10 @@ export const App: React.FC = () => {
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [promptModalOpen, setPromptModalOpen] = useState(false);
   const [backdropImage, setBackdropImage] = useState<string | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
-    currentVersion: '1.1.0',
+    currentVersion: '1.3.1',
     canAutoInstall: false,
   });
 
@@ -47,7 +45,7 @@ export const App: React.FC = () => {
   snapshotRef.current = snapshot;
 
   const anyOverlayOpen =
-    accountModalOpen || settingsModalOpen || commandPaletteOpen || promptModalOpen;
+    accountModalOpen || settingsModalOpen || commandPaletteOpen;
 
   // Apply resolved theme and Mica attributes to root element
   useEffect(() => {
@@ -141,20 +139,13 @@ export const App: React.FC = () => {
         }
         break;
       }
-      case 'prompt-library':
-        if (promptModalOpen) {
-          setPromptModalOpen(false);
-        } else {
-          void openModalWithBackdrop(() => setPromptModalOpen(true));
-        }
-        break;
       case 'lock-app':
         if (snap.settings.pinHash) {
           window.museDesk.lockApp();
         }
         break;
     }
-  }, [commandPaletteOpen, promptModalOpen, openModalWithBackdrop]);
+  }, [commandPaletteOpen, openModalWithBackdrop]);
 
   // Subscribe to Electron IPC events
   useEffect(() => {
@@ -233,9 +224,6 @@ export const App: React.FC = () => {
       } else if (lower === 'w' && !e.shiftKey) {
         e.preventDefault();
         handleAccelerator({ type: 'close-tab' });
-      } else if (lower === 'p' && !e.shiftKey) {
-        e.preventDefault();
-        handleAccelerator({ type: 'prompt-library' });
       } else if (lower === 'l' && !e.shiftKey) {
         e.preventDefault();
         handleAccelerator({ type: 'lock-app' });
@@ -381,9 +369,6 @@ export const App: React.FC = () => {
           void window.museDesk.setSplitEnabled(!snapshot.split.enabled, secondaryId)
         }
         onCreateTab={() => void window.museDesk.createTab()}
-        onOpenPromptLibrary={() =>
-          void openModalWithBackdrop(() => setPromptModalOpen(true))
-        }
         onToggleAlwaysOnTop={() => void window.museDesk.toggleAlwaysOnTop()}
         onLockApp={() => window.museDesk.lockApp()}
         onInstallUpdate={() => window.museDesk.installUpdate()}
@@ -408,9 +393,6 @@ export const App: React.FC = () => {
             setEditingAccount(null);
             void openModalWithBackdrop(() => setAccountModalOpen(true));
           }}
-          onOpenPromptLibrary={() =>
-            void openModalWithBackdrop(() => setPromptModalOpen(true))
-          }
           onHibernateInactive={() => void window.museDesk.hibernateInactive()}
           onSetTheme={(mode) => void window.museDesk.updateSettings({ theme: mode })}
           onOpenSettings={() =>
@@ -504,19 +486,6 @@ export const App: React.FC = () => {
         onInstallUpdate={() => window.museDesk.installUpdate()}
       />
 
-      <PromptModal
-        open={promptModalOpen}
-        prompts={snapshot.prompts}
-        split={snapshot.split}
-        hasActiveAccount={Boolean(focusedAccount)}
-        onClose={() => setPromptModalOpen(false)}
-        onSavePrompt={(snippet) => window.museDesk.savePrompt(snippet)}
-        onDeletePrompt={(id) => window.museDesk.deletePrompt(id)}
-        onInsertPrompt={(content, broadcastSplit) =>
-          window.museDesk.insertPrompt(content, broadcastSplit)
-        }
-      />
-
       <CommandPalette
         open={commandPaletteOpen}
         accounts={snapshot.accounts}
@@ -532,9 +501,6 @@ export const App: React.FC = () => {
           void openModalWithBackdrop(() => setAccountModalOpen(true));
         }}
         onCreateTab={() => void window.museDesk.createTab()}
-        onOpenPromptLibrary={() =>
-          void openModalWithBackdrop(() => setPromptModalOpen(true))
-        }
         onToggleAlwaysOnTop={() => void window.museDesk.toggleAlwaysOnTop()}
         onPopOutFocused={() => {
           if (focusedAccount) void window.museDesk.popOutAccount(focusedAccount.id);

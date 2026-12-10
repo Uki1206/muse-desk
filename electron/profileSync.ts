@@ -1,9 +1,17 @@
 import { nativeImage } from 'electron';
 
+interface AvatarRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 interface RawProfileMatch {
   name?: string;
   avatarDataUrl?: string;
   avatarSrc?: string;
+  avatarRect?: AvatarRect;
 }
 
 const EXTRACT_PROFILE_SCRIPT = `(() => {
@@ -22,7 +30,7 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
     return true;
   };
 
-  const isVisible = (el) => {
+  const isVisibleEl = (el) => {
     if (!el) return false;
     const st = window.getComputedStyle(el);
     if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) {
@@ -50,14 +58,31 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
   const getBgImageUrl = (el) => {
     const bg = window.getComputedStyle(el).backgroundImage || '';
     const m = bg.match(/url\\(["']?([^"')]+)["']?\\)/i);
-    return m ? m[1] : '';
+    if (!m) return '';
+    try {
+      return new URL(m[1], window.location.href).href;
+    } catch {
+      return m[1];
+    }
   };
 
-  const captureMedia = (el) => {
+  const toRectObj = (r) => ({
+    x: Math.max(0, Math.round(r.left)),
+    y: Math.max(0, Math.round(r.top)),
+    width: Math.round(r.width),
+    height: Math.round(r.height),
+  });
+
+  const captureMedia = (el, rect) => {
     const tag = el.tagName.toLowerCase();
+    const avatarRect = toRectObj(rect);
     if (tag === 'img') {
-      const src = el.currentSrc || el.getAttribute('src') || '';
-      if (!src || src.startsWith('data:image/svg+xml')) return null;
+      const rawSrc = el.currentSrc || el.getAttribute('src') || '';
+      if (!rawSrc || rawSrc.startsWith('data:image/svg+xml')) return { avatarRect };
+      let resolvedSrc = rawSrc;
+      try {
+        resolvedSrc = new URL(rawSrc, window.location.href).href;
+      } catch {}
       if (el.complete && el.naturalWidth > 0) {
         try {
           const canvas = document.createElement('canvas');
@@ -69,20 +94,20 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
             const dw = el.naturalWidth * scale;
             const dh = el.naturalHeight * scale;
             ctx.drawImage(el, (128 - dw) / 2, (128 - dh) / 2, dw, dh);
-            return { avatarDataUrl: canvas.toDataURL('image/jpeg', 0.9) };
+            return { avatarDataUrl: canvas.toDataURL('image/jpeg', 0.9), avatarRect };
           }
         } catch {
-          // Cross-origin tainted canvas: fall back to main-process authenticated fetch
+          // Cross-origin tainted canvas: fall back to main-process fetch or capturePage
         }
       }
-      return { avatarSrc: src };
+      return { avatarSrc: resolvedSrc, avatarRect };
     }
     if (tag === 'canvas' || tag === 'video') {
       try {
-        if (tag === 'video' && el.readyState < 2) return null;
+        if (tag === 'video' && el.readyState < 2) return { avatarRect };
         const sw = tag === 'video' ? el.videoWidth : el.width;
         const sh = tag === 'video' ? el.videoHeight : el.height;
-        if (!sw || !sh) return null;
+        if (!sw || !sh) return { avatarRect };
         const canvas = document.createElement('canvas');
         canvas.width = 128;
         canvas.height = 128;
@@ -92,25 +117,25 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
           const dw = sw * scale;
           const dh = sh * scale;
           ctx.drawImage(el, (128 - dw) / 2, (128 - dh) / 2, dw, dh);
-          return { avatarDataUrl: canvas.toDataURL('image/jpeg', 0.9) };
+          return { avatarDataUrl: canvas.toDataURL('image/jpeg', 0.9), avatarRect };
         }
       } catch {}
-      return null;
+      return { avatarRect };
     }
     const bgUrl = getBgImageUrl(el);
     if (bgUrl && !bgUrl.startsWith('data:image/svg+xml')) {
-      return { avatarSrc: bgUrl };
+      return { avatarSrc: bgUrl, avatarRect };
     }
-    return null;
+    return { avatarRect };
   };
 
-  const getMediaCandidates = (root) => {
+  const getMediaCandidates = (root, minSize = 40, maxSize = 280) => {
     const out = [];
     const nodes = root.querySelectorAll('img, canvas, video, [style*="background-image"]');
     for (const el of nodes) {
-      if (!isVisible(el)) continue;
+      if (!isVisibleEl(el)) continue;
       const r = el.getBoundingClientRect();
-      if (r.width < 48 || r.height < 48 || r.width > 280 || r.height > 280) continue;
+      if (r.width < minSize || r.height < minSize || r.width > maxSize || r.height > maxSize) continue;
       const ratio = r.width / r.height;
       if (ratio < 0.7 || ratio > 1.4) continue;
       const sig = ((el.alt || '') + ' ' + (el.className || '') + ' ' + (el.getAttribute('src') || '')).toLowerCase();
@@ -122,46 +147,52 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
     return out;
   };
 
-  // Require the authenticated Muse profile anchor ("已连接" / "Connected" etc.)
-  // so unlogged-in landing pages never overwrite Muse 1 / Muse 2.
-  const leafNodes = [];
-  const allEls = document.querySelectorAll('span, div, p, h1, h2, h3, h4, strong, a');
-  for (const el of allEls) {
-    if (el.children.length > 0 || !isVisible(el)) continue;
-    const text = CLEAN(el.textContent);
-    if (text) leafNodes.push({ el, text, rect: el.getBoundingClientRect() });
-  }
+  // Enumerate all visible text nodes via TreeWalker (handles siblings like <svg> + "已连接")
+  const collectTextNodes = (root) => {
+    const items = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (!parent || !isVisibleEl(parent)) continue;
+      const text = CLEAN(node.nodeValue);
+      if (!text) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      items.push({ el: parent, text, rect });
+    }
+    return items;
+  };
 
-  for (const leaf of leafNodes) {
-    if (!STATUS_RE.test(leaf.text)) continue;
-    let card = leaf.el.parentElement;
-    for (let depth = 0; depth < 5 && card; depth++) {
+  const allTextNodes = collectTextNodes(document.body);
+
+  // Layout A: Wide right profile panel anchored by status text ("已连接" / "Connected" etc.)
+  for (const item of allTextNodes) {
+    if (!STATUS_RE.test(item.text)) continue;
+    let card = item.el.parentElement;
+    for (let depth = 0; depth < 6 && card; depth++) {
       const cr = card.getBoundingClientRect();
-      if (cr.width <= 540 && cr.height <= 480) {
-        const media = getMediaCandidates(card)
-          .filter((m) => m.rect.bottom <= leaf.rect.top + 12)
+      if (cr.width <= 560 && cr.height <= 520) {
+        const media = getMediaCandidates(card, 44, 260)
+          .filter((m) => m.rect.bottom <= item.rect.top + 12)
           .sort((a, b) => (b.circular ? 1 : 0) - (a.circular ? 1 : 0) || b.area - a.area);
 
         if (media.length > 0) {
           const bestAvatar = media[0];
-          const captured = captureMedia(bestAvatar.el);
+          const captured = captureMedia(bestAvatar.el, bestAvatar.rect);
 
-          let matchedName = '';
-          const cardLeaves = Array.from(card.querySelectorAll('span, div, p, h1, h2, h3, h4, strong'))
-            .filter((n) => n.children.length === 0 && isVisible(n))
-            .map((n) => ({ text: CLEAN(n.textContent), rect: n.getBoundingClientRect() }))
+          const cardTexts = collectTextNodes(card)
             .filter(
               (n) =>
                 n.rect.top >= bestAvatar.rect.bottom - 8 &&
-                n.rect.bottom <= leaf.rect.top + 4 &&
+                n.rect.bottom <= item.rect.top + 6 &&
                 isValidName(n.text)
             )
             .sort((a, b) => a.rect.top - b.rect.top);
 
-          if (cardLeaves.length > 0) {
-            matchedName = cardLeaves[0].text;
-          }
-
+          const matchedName = cardTexts[0]?.text || '';
           if (captured || matchedName) {
             return {
               name: matchedName || undefined,
@@ -171,6 +202,57 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
         }
       }
       card = card.parentElement;
+    }
+  }
+
+  // Layout B: Split-Screen / narrow header portrait + name pill (only when chat composer is present)
+  const hasComposer = Array.from(
+    document.querySelectorAll('textarea, [contenteditable="true"], input')
+  ).some((el) => {
+    if (!isVisibleEl(el)) return false;
+    const r = el.getBoundingClientRect();
+    const ph = ((el.getAttribute('placeholder') || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
+    return r.top >= window.innerHeight * 0.45 && (el.tagName.toLowerCase() !== 'input' || /消息|message|ask|chat/i.test(ph));
+  });
+
+  if (hasComposer) {
+    const centerX = window.innerWidth / 2;
+    const headerMedia = getMediaCandidates(document.body, 32, 96)
+      .filter((m) => {
+        if (!m.circular) return false;
+        if (m.rect.top < 0 || m.rect.top > 95) return false;
+        const mCenter = m.rect.left + m.rect.width / 2;
+        return Math.abs(mCenter - centerX) <= window.innerWidth * 0.28;
+      })
+      .sort((a, b) => b.area - a.area);
+
+    if (headerMedia.length > 0) {
+      const best = headerMedia[0];
+      const captured = captureMedia(best.el, best.rect);
+      const avatarCenterX = best.rect.left + best.rect.width / 2;
+
+      let bestName = '';
+      let bestDist = Infinity;
+      for (const item of allTextNodes) {
+        if (!isValidName(item.text)) continue;
+        const dy = item.rect.top - best.rect.bottom;
+        if (dy < -4 || dy > 44) continue;
+        const itemCenterX = item.rect.left + item.rect.width / 2;
+        const dx = Math.abs(itemCenterX - avatarCenterX);
+        if (dx > 110) continue;
+        const dist = dy + dx * 0.5;
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestName = item.text;
+        }
+      }
+
+      if (captured || bestName) {
+        return {
+          name: bestName || undefined,
+          ...(captured || {}),
+        };
+      }
     }
   }
 
@@ -210,6 +292,30 @@ async function imageUrlToDataUrl(
   }
 }
 
+async function captureAvatarRegion(
+  wc: Electron.WebContents,
+  rect: AvatarRect
+): Promise<string | undefined> {
+  if (wc.isDestroyed() || rect.width < 24 || rect.height < 24) return undefined;
+  try {
+    const img = await wc.capturePage({
+      x: Math.max(0, Math.round(rect.x)),
+      y: Math.max(0, Math.round(rect.y)),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+    });
+    if (img.isEmpty()) return undefined;
+    const resized = img.resize({ width: 128, height: 128 });
+    const jpeg = resized.toJPEG(90);
+    if (jpeg.length > 0) {
+      return `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+    }
+    return resized.toDataURL();
+  } catch {
+    return undefined;
+  }
+}
+
 export async function extractAndSyncProfile(
   wc: Electron.WebContents,
   ses: Electron.Session
@@ -225,6 +331,9 @@ export async function extractAndSyncProfile(
     let avatarUrl = raw.avatarDataUrl;
     if (!avatarUrl && raw.avatarSrc) {
       avatarUrl = await imageUrlToDataUrl(raw.avatarSrc, ses);
+    }
+    if (!avatarUrl && raw.avatarRect) {
+      avatarUrl = await captureAvatarRegion(wc, raw.avatarRect);
     }
 
     if (!raw.name && !avatarUrl) return null;

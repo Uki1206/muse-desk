@@ -53,13 +53,6 @@ export interface AccountRuntimeState {
   errorMessage?: string;
 }
 
-export interface PromptSnippet {
-  id: string;
-  title: string;
-  content: string;
-  updatedAt: number;
-}
-
 export interface AppSettings {
   theme: ThemeMode;
   sidebarCollapsed: boolean;
@@ -113,7 +106,6 @@ export interface AppSnapshot {
   accounts: Account[];
   runtime: Record<string, AccountRuntimeState>;
   settings: AppSettings;
-  prompts: PromptSnippet[];
   activeAccountId: string | null;
   split: SplitState;
   resolvedTheme: 'light' | 'dark';
@@ -164,7 +156,6 @@ export type AcceleratorCommand =
   | { type: 'open-settings' }
   | { type: 'new-tab' }
   | { type: 'close-tab' }
-  | { type: 'prompt-library' }
   | { type: 'lock-app' };
 
 export interface ContextActionEvent {
@@ -199,12 +190,6 @@ export interface MuseDeskAPI {
   toggleAlwaysOnTop: () => Promise<boolean>;
   popOutAccount: (accountId: string) => Promise<void>;
   setAccountCooldown: (accountId: string, minutes: number | null, label?: string) => Promise<void>;
-
-  savePrompt: (
-    snippet: Omit<PromptSnippet, 'id' | 'updatedAt'> & { id?: string }
-  ) => Promise<PromptSnippet>;
-  deletePrompt: (id: string) => Promise<void>;
-  insertPrompt: (content: string, broadcastSplit: boolean) => Promise<void>;
 
   testProxy: (proxyUrl: string) => Promise<ProxyTestResult>;
 

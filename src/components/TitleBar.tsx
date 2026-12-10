@@ -14,7 +14,6 @@ import {
   Plus,
   RotateCw,
   Search,
-  Sparkles,
   Square,
   Volume2,
   VolumeX,
@@ -43,7 +42,6 @@ interface TitleBarProps {
   onOpenCommandPalette: () => void;
   onToggleSplit: (secondaryId?: string) => void;
   onCreateTab: () => void;
-  onOpenPromptLibrary: () => void;
   onToggleAlwaysOnTop: () => void;
   onLockApp: () => void;
   onInstallUpdate: () => void;
@@ -76,7 +74,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onOpenCommandPalette,
   onToggleSplit,
   onCreateTab,
-  onOpenPromptLibrary,
   onToggleAlwaysOnTop,
   onLockApp,
   onInstallUpdate,
@@ -299,15 +296,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             className="wf-press h-6 w-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-page)] disabled:opacity-30"
           >
             <Plus className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenPromptLibrary}
-            title="常用提示词库 (Ctrl+P)"
-            className="wf-press h-6 w-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-accent)] hover:bg-[var(--wf-page)]"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
           </button>
 
           <button

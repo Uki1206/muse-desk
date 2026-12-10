@@ -15,7 +15,6 @@ import type {
   Account,
   AccountDraft,
   AppSettings,
-  PromptSnippet,
   StageBounds,
 } from '../src/types';
 import { buildTrayMenu, showAccountContextMenu } from './menu';
@@ -341,22 +340,6 @@ function registerIpcHandlers(): void {
     'account:set-cooldown',
     (_e, accountId: string, minutes: number | null, label?: string) =>
       viewManager.setAccountCooldown(accountId, minutes, label)
-  );
-
-  ipcMain.handle(
-    'prompt:save',
-    (_e, snippet: Omit<PromptSnippet, 'id' | 'updatedAt'> & { id?: string }) => {
-      const saved = store.savePrompt(snippet);
-      viewManager.emitSnapshot();
-      return saved;
-    }
-  );
-  ipcMain.handle('prompt:delete', (_e, id: string) => {
-    store.deletePrompt(id);
-    viewManager.emitSnapshot();
-  });
-  ipcMain.handle('prompt:insert', (_e, content: string, broadcastSplit: boolean) =>
-    viewManager.insertPrompt(content, broadcastSplit)
   );
 
   ipcMain.handle('proxy:test', (_e, proxyUrl: string) => testProxy(proxyUrl));

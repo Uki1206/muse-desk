@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Sparkles,
   SunMoon,
 } from 'lucide-react';
 import { EDITORIAL_SWATCHES } from '../theme/tokens';
@@ -37,7 +36,6 @@ interface CommandPaletteProps {
   onOpenInSplit: (id: string) => void;
   onAddAccount: () => void;
   onCreateTab: () => void;
-  onOpenPromptLibrary: () => void;
   onToggleAlwaysOnTop: () => void;
   onPopOutFocused: () => void;
   onLockApp: () => void;
@@ -59,7 +57,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenInSplit,
   onAddAccount,
   onCreateTab,
-  onOpenPromptLibrary,
   onToggleAlwaysOnTop,
   onPopOutFocused,
   onLockApp,
@@ -117,13 +114,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             },
           ]
         : []),
-      {
-        id: 'action-prompts',
-        label: '打开常用提示词库',
-        badge: 'Ctrl+P',
-        icon: <Sparkles className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
-        run: onOpenPromptLibrary,
-      },
       {
         id: 'action-add',
         label: '添加新的 Muse 账号',
@@ -195,7 +185,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     hasPin,
     isAlwaysOnTop,
     onCreateTab,
-    onOpenPromptLibrary,
     onToggleAlwaysOnTop,
     onPopOutFocused,
     onLockApp,

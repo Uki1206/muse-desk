@@ -6,7 +6,6 @@ import type {
   Account,
   AccountDraft,
   AppSettings,
-  PromptSnippet,
   SplitState,
   WindowBounds,
 } from '../src/types';
@@ -15,7 +14,6 @@ export interface PersistedConfig {
   version: number;
   accounts: Account[];
   settings: AppSettings;
-  prompts: PromptSnippet[];
   activeAccountId: string | null;
   split: SplitState;
   windowBounds: WindowBounds;
@@ -77,24 +75,6 @@ function createStarterAccounts(): Account[] {
   ];
 }
 
-function createStarterPrompts(): PromptSnippet[] {
-  const now = Date.now();
-  return [
-    {
-      id: crypto.randomUUID(),
-      title: '结构化深度分析',
-      content: '请用结构化要点分析下面这个问题，给出关键结论、潜在风险与可执行建议：\n',
-      updatedAt: now,
-    },
-    {
-      id: crypto.randomUUID(),
-      title: '精炼润色中文表达',
-      content: '请帮我润色以下内容，使其表达更简洁自然、逻辑清晰且保持专业感：\n',
-      updatedAt: now + 1,
-    },
-  ];
-}
-
 export class ConfigStore {
   private filePath: string;
   private data: PersistedConfig;
@@ -111,9 +91,6 @@ export class ConfigStore {
         const parsed = JSON.parse(raw) as Partial<PersistedConfig>;
         const accounts = Array.isArray(parsed.accounts) ? parsed.accounts : [];
         const settings: AppSettings = { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) };
-        const prompts = Array.isArray(parsed.prompts)
-          ? parsed.prompts
-          : createStarterPrompts();
         const split: SplitState = { ...DEFAULT_SPLIT, ...(parsed.split ?? {}) };
         const windowBounds: WindowBounds = {
           width: 1320,
@@ -128,7 +105,6 @@ export class ConfigStore {
           version: 1,
           accounts,
           settings,
-          prompts,
           activeAccountId,
           split,
           windowBounds,
@@ -143,7 +119,6 @@ export class ConfigStore {
       version: 1,
       accounts: starter,
       settings: { ...DEFAULT_SETTINGS },
-      prompts: createStarterPrompts(),
       activeAccountId: starter[0].id,
       split: { ...DEFAULT_SPLIT, primaryId: starter[0].id, secondaryId: starter[1].id },
       windowBounds: { width: 1320, height: 840 },
@@ -272,47 +247,6 @@ export class ConfigStore {
 
   setWindowBounds(bounds: WindowBounds): void {
     this.data.windowBounds = bounds;
-    this.persist();
-  }
-
-  getPrompts(): PromptSnippet[] {
-    return this.data.prompts;
-  }
-
-  savePrompt(
-    snippet: Omit<PromptSnippet, 'id' | 'updatedAt'> & { id?: string }
-  ): PromptSnippet {
-    const now = Date.now();
-    if (snippet.id) {
-      let updated: PromptSnippet | null = null;
-      this.data.prompts = this.data.prompts.map((p) => {
-        if (p.id !== snippet.id) return p;
-        updated = {
-          id: p.id,
-          title: snippet.title,
-          content: snippet.content,
-          updatedAt: now,
-        };
-        return updated;
-      });
-      if (updated) {
-        this.persist();
-        return updated;
-      }
-    }
-    const created: PromptSnippet = {
-      id: crypto.randomUUID(),
-      title: snippet.title,
-      content: snippet.content,
-      updatedAt: now,
-    };
-    this.data.prompts = [created, ...this.data.prompts];
-    this.persist();
-    return created;
-  }
-
-  deletePrompt(id: string): void {
-    this.data.prompts = this.data.prompts.filter((p) => p.id !== id);
     this.persist();
   }
 

@@ -8,7 +8,6 @@ import type {
   ContextActionEvent,
   DownloadItem,
   MuseDeskAPI,
-  PromptSnippet,
   StageBounds,
   UpdateState,
 } from '../src/types';
@@ -57,12 +56,6 @@ const api: MuseDeskAPI = {
   popOutAccount: (accountId: string) => ipcRenderer.invoke('account:popout', accountId),
   setAccountCooldown: (accountId: string, minutes: number | null, label?: string) =>
     ipcRenderer.invoke('account:set-cooldown', accountId, minutes, label),
-
-  savePrompt: (snippet: Omit<PromptSnippet, 'id' | 'updatedAt'> & { id?: string }) =>
-    ipcRenderer.invoke('prompt:save', snippet),
-  deletePrompt: (id: string) => ipcRenderer.invoke('prompt:delete', id),
-  insertPrompt: (content: string, broadcastSplit: boolean) =>
-    ipcRenderer.invoke('prompt:insert', content, broadcastSplit),
 
   testProxy: (proxyUrl: string) => ipcRenderer.invoke('proxy:test', proxyUrl),
 

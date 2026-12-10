@@ -3,7 +3,6 @@ import {
   Notification,
   WebContentsView,
   app,
-  clipboard,
   nativeTheme,
   session,
   shell,
@@ -287,8 +286,6 @@ export class ViewManager {
         sendAccel({ type: 'new-tab' });
       } else if (lower === 'w' && !input.shift) {
         sendAccel({ type: 'close-tab' });
-      } else if (lower === 'p' && !input.shift) {
-        sendAccel({ type: 'prompt-library' });
       } else if (lower === 'l' && !input.shift) {
         sendAccel({ type: 'lock-app' });
       } else if (input.key === '\\' && !input.shift) {
@@ -1067,31 +1064,6 @@ export class ViewManager {
     this.emitSnapshot();
   }
 
-  public async insertPrompt(content: string, broadcastSplit: boolean): Promise<void> {
-    if (!content) return;
-    clipboard.writeText(content);
-
-    const split = this.store.getSplit();
-    const targets: string[] = [];
-    if (broadcastSplit && split.enabled) {
-      if (split.primaryId) targets.push(split.primaryId);
-      if (split.secondaryId && split.secondaryId !== split.primaryId) {
-        targets.push(split.secondaryId);
-      }
-    } else {
-      const focused = this.getFocusedAccountId();
-      if (focused) targets.push(focused);
-    }
-
-    for (const acctId of targets) {
-      const tab = this.getActiveTab(acctId);
-      if (tab && !tab.view.webContents.isDestroyed()) {
-        tab.view.webContents.focus();
-        await tab.view.webContents.insertText(content);
-      }
-    }
-  }
-
   public async clearAccountSession(id: string): Promise<void> {
     const account = this.store.getAccount(id);
     if (!account) return;
@@ -1322,7 +1294,6 @@ export class ViewManager {
       accounts: all.accounts,
       runtime: runtimeObj,
       settings: all.settings,
-      prompts: all.prompts,
       activeAccountId: all.activeAccountId,
       split: all.split,
       resolvedTheme,
