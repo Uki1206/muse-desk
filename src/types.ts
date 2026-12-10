@@ -22,8 +22,9 @@ export interface SharedExtension {
   name: string;
   description: string;
   mcpUrl?: string;
-  mcpTransport?: 'streamable-http' | 'sse';
+  mcpTransport?: 'streamable-http' | 'sse' | 'stdio';
   mcpAuth?: 'oauth' | 'api-key' | 'none';
+  mcpCommand?: string;
   skillContent?: string;
   installedAccountIds: string[];
   sourceAccountId?: string;

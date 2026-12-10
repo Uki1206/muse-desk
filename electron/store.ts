@@ -351,6 +351,7 @@ export class ConfigStore {
           mcpUrl: draft.mcpUrl || existing.mcpUrl,
           mcpTransport: draft.mcpTransport || existing.mcpTransport,
           mcpAuth: draft.mcpAuth || existing.mcpAuth,
+          mcpCommand: draft.mcpCommand || existing.mcpCommand,
           skillContent: draft.skillContent || existing.skillContent,
           installedAccountIds: mergedIds,
           updatedAt: now,

@@ -15,8 +15,9 @@ export const AUDIT_EXTENSIONS_PROMPT = [
   '    "kind": "mcp",',
   '    "name": "MCP 或 Connector 名称",',
   '    "description": "一句话用途说明",',
-  '    "mcpUrl": "https://example.com/mcp",',
-  '    "mcpTransport": "streamable-http",',
+  '    "mcpUrl": "远程服务填 https://...，本地 VM 安装的工具留空",',
+  '    "mcpTransport": "streamable-http | sse | stdio",',
+  '    "mcpCommand": "若为 stdio/本地工具可填安装或启动命令（如 npx / 二进制路径），远程留空",',
   '    "mcpAuth": "oauth"',
   '  }',
   ']',
@@ -31,6 +32,7 @@ interface RawAuditItem {
   mcpUrl?: unknown;
   mcpTransport?: unknown;
   mcpAuth?: unknown;
+  mcpCommand?: unknown;
   skillContent?: unknown;
 }
 
@@ -75,21 +77,33 @@ export function parseAuditReply(
     const description =
       typeof item.description === 'string' ? item.description.trim() : '';
     const mcpUrl =
-      kind === 'mcp' && typeof item.mcpUrl === 'string' ? item.mcpUrl.trim() : undefined;
+      kind === 'mcp' && typeof item.mcpUrl === 'string' && item.mcpUrl.trim()
+        ? item.mcpUrl.trim()
+        : undefined;
     const mcpTransport =
       kind === 'mcp' &&
-      (item.mcpTransport === 'streamable-http' || item.mcpTransport === 'sse')
+      (item.mcpTransport === 'streamable-http' ||
+        item.mcpTransport === 'sse' ||
+        item.mcpTransport === 'stdio')
         ? item.mcpTransport
         : kind === 'mcp'
-          ? 'streamable-http'
+          ? mcpUrl
+            ? 'streamable-http'
+            : 'stdio'
           : undefined;
     const mcpAuth =
       kind === 'mcp' &&
       (item.mcpAuth === 'oauth' || item.mcpAuth === 'api-key' || item.mcpAuth === 'none')
         ? item.mcpAuth
         : kind === 'mcp'
-          ? 'oauth'
+          ? mcpUrl
+            ? 'oauth'
+            : 'none'
           : undefined;
+    const mcpCommand =
+      kind === 'mcp' && typeof item.mcpCommand === 'string' && item.mcpCommand.trim()
+        ? item.mcpCommand.trim()
+        : undefined;
     const skillContent =
       kind === 'skill' && typeof item.skillContent === 'string'
         ? item.skillContent.trim()
@@ -102,6 +116,7 @@ export function parseAuditReply(
       mcpUrl,
       mcpTransport,
       mcpAuth,
+      mcpCommand,
       skillContent,
       installedAccountIds: [accountId],
       sourceAccountId: accountId,
@@ -112,21 +127,32 @@ export function parseAuditReply(
 
 export function buildSyncPrompt(ext: SharedExtension): string {
   if (ext.kind === 'mcp') {
-    const transportLabel =
-      ext.mcpTransport === 'sse' ? 'remote SSE' : 'remote streamable HTTP';
-    const authLabel =
-      ext.mcpAuth === 'api-key'
-        ? 'API Key / Bearer Token'
-        : ext.mcpAuth === 'none'
-          ? 'None'
-          : 'OAuth';
+    if (ext.mcpUrl?.trim()) {
+      const transportLabel =
+        ext.mcpTransport === 'sse' ? 'remote SSE' : 'remote streamable HTTP';
+      const authLabel =
+        ext.mcpAuth === 'api-key'
+          ? 'API Key / Bearer Token'
+          : ext.mcpAuth === 'none'
+            ? 'None'
+            : 'OAuth';
+      return [
+        'Create a Custom Connector for a new remote MCP server, then connect to it:',
+        `Name: ${ext.name}`,
+        `Transport: ${transportLabel}`,
+        `URL: ${ext.mcpUrl}`,
+        `Auth: ${authLabel}`,
+        ext.description ? `Purpose: ${ext.description}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+
     return [
-      'Create a Custom Connector for a new remote MCP server, then connect to it:',
-      `Name: ${ext.name}`,
-      `Transport: ${transportLabel}`,
-      `URL: ${ext.mcpUrl || ''}`,
-      `Auth: ${authLabel}`,
-      ext.description ? `Purpose: ${ext.description}` : '',
+      `请帮我在你当前的云端环境中安装并配置同名本地 / stdio MCP 工具：「${ext.name}」`,
+      ext.description ? `功能与版本说明：${ext.description}` : '',
+      ext.mcpCommand ? `安装/启动方式参考：${ext.mcpCommand}` : '',
+      '请你在当前环境中自动检索或安装该工具并完成 MCP 注册，配置完成后告诉我状态。',
     ]
       .filter(Boolean)
       .join('\n');
@@ -145,16 +171,26 @@ export function buildSyncPrompt(ext: SharedExtension): string {
 }
 
 export function buildBatchSyncPrompt(extensions: SharedExtension[]): string {
-  const mcps = extensions.filter((e) => e.kind === 'mcp' && Boolean(e.mcpUrl?.trim()));
+  const remoteMcps = extensions.filter(
+    (e) => e.kind === 'mcp' && Boolean(e.mcpUrl?.trim())
+  );
+  const localMcps = extensions.filter(
+    (e) => e.kind === 'mcp' && !e.mcpUrl?.trim()
+  );
   const skills = extensions.filter((e) => e.kind === 'skill');
 
   const sections: string[] = [
-    `请帮我批量在你当前账号环境中配置并安装以下 ${mcps.length + skills.length} 项扩展能力（如需 OAuth 授权请逐项提示确认）：`,
+    `请帮我批量在你当前账号环境中安装并配置以下 ${
+      remoteMcps.length + localMcps.length + skills.length
+    } 项扩展能力（如需 OAuth 授权或确认安装请提示我）：`,
   ];
 
-  if (mcps.length > 0) {
-    sections.push('', `### 一、远程 MCP / Custom Connectors（共 ${mcps.length} 项）`);
-    mcps.forEach((ext, i) => {
+  if (remoteMcps.length > 0) {
+    sections.push(
+      '',
+      `### 一、远程 MCP / Custom Connectors（共 ${remoteMcps.length} 项）`
+    );
+    remoteMcps.forEach((ext, i) => {
       const transportLabel =
         ext.mcpTransport === 'sse' ? 'remote SSE' : 'remote streamable HTTP';
       const authLabel =
@@ -173,8 +209,25 @@ export function buildBatchSyncPrompt(extensions: SharedExtension[]): string {
     });
   }
 
+  if (localMcps.length > 0) {
+    sections.push(
+      '',
+      `### 本地 / VM 内置 MCP 工具（共 ${localMcps.length} 项，请在当前环境内安装并配置好）`
+    );
+    localMcps.forEach((ext, i) => {
+      sections.push(
+        `${i + 1}. 名称：${ext.name}`,
+        ...(ext.description ? [`   说明：${ext.description}`] : []),
+        ...(ext.mcpCommand ? [`   安装/启动方式：${ext.mcpCommand}`] : [])
+      );
+    });
+  }
+
   if (skills.length > 0) {
-    sections.push('', `### 二、自定义 Skills（共 ${skills.length} 项，请保存为持久化 Skill）`);
+    sections.push(
+      '',
+      `### 自定义 Skills（共 ${skills.length} 项，请保存为持久化 Skill）`
+    );
     skills.forEach((ext, i) => {
       sections.push(
         `${i + 1}. Skill 名称：${ext.name}`,

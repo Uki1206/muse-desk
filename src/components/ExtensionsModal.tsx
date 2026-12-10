@@ -51,10 +51,11 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [mcpUrl, setMcpUrl] = useState('');
-  const [mcpTransport, setMcpTransport] = useState<'streamable-http' | 'sse'>(
-    'streamable-http'
-  );
+  const [mcpTransport, setMcpTransport] = useState<
+    'streamable-http' | 'sse' | 'stdio'
+  >('streamable-http');
   const [mcpAuth, setMcpAuth] = useState<'oauth' | 'api-key' | 'none'>('oauth');
+  const [mcpCommand, setMcpCommand] = useState('');
   const [skillContent, setSkillContent] = useState('');
   const [installedIds, setInstalledIds] = useState<string[]>([]);
 
@@ -79,6 +80,7 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
     setMcpUrl('');
     setMcpTransport('streamable-http');
     setMcpAuth('oauth');
+    setMcpCommand('');
     setSkillContent('');
     setInstalledIds(auditAccountId ? [auditAccountId] : []);
   };
@@ -94,8 +96,11 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
     setName(ext.name);
     setDescription(ext.description);
     setMcpUrl(ext.mcpUrl ?? '');
-    setMcpTransport(ext.mcpTransport ?? 'streamable-http');
+    setMcpTransport(
+      ext.mcpTransport ?? (ext.mcpUrl ? 'streamable-http' : 'stdio')
+    );
     setMcpAuth(ext.mcpAuth ?? 'oauth');
+    setMcpCommand(ext.mcpCommand ?? '');
     setSkillContent(ext.skillContent ?? '');
     setInstalledIds([...ext.installedAccountIds]);
     setFormOpen(true);
@@ -139,8 +144,8 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
       setStatusText('请填写 Skill 或 MCP 名称');
       return;
     }
-    if (kind === 'mcp' && !mcpUrl.trim()) {
-      setStatusText('请填写远程 MCP 服务 URL（例如 https://.../mcp）');
+    if (kind === 'mcp' && mcpTransport !== 'stdio' && !mcpUrl.trim()) {
+      setStatusText('远程 MCP 请填写服务 URL（本地 VM 工具请切换为 stdio）');
       return;
     }
 
@@ -148,9 +153,14 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
       kind,
       name: trimmedName,
       description: description.trim(),
-      mcpUrl: kind === 'mcp' ? mcpUrl.trim() : undefined,
+      mcpUrl:
+        kind === 'mcp' && mcpTransport !== 'stdio' && mcpUrl.trim()
+          ? mcpUrl.trim()
+          : undefined,
       mcpTransport: kind === 'mcp' ? mcpTransport : undefined,
       mcpAuth: kind === 'mcp' ? mcpAuth : undefined,
+      mcpCommand:
+        kind === 'mcp' && mcpCommand.trim() ? mcpCommand.trim() : undefined,
       skillContent: kind === 'skill' ? skillContent.trim() : undefined,
       installedAccountIds: installedIds,
       sourceAccountId: auditAccountId || installedIds[0],
@@ -374,22 +384,35 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
 
               {kind === 'mcp' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    value={mcpUrl}
-                    onChange={(e) => setMcpUrl(e.target.value)}
-                    placeholder="远程 MCP URL (https://.../mcp)"
-                    className="sm:col-span-1 h-8.5 px-3 rounded-xl bg-[var(--wf-page)] border border-[var(--wf-hairline)] text-[12px] text-[var(--wf-ink)] outline-none select-text"
-                  />
+                  {mcpTransport === 'stdio' ? (
+                    <input
+                      type="text"
+                      value={mcpCommand}
+                      onChange={(e) => setMcpCommand(e.target.value)}
+                      placeholder="安装/启动命令（如 npx -y ...，可选）"
+                      className="sm:col-span-1 h-8.5 px-3 rounded-xl bg-[var(--wf-page)] border border-[var(--wf-hairline)] text-[12px] text-[var(--wf-ink)] outline-none select-text"
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      value={mcpUrl}
+                      onChange={(e) => setMcpUrl(e.target.value)}
+                      placeholder="远程 MCP URL (https://.../mcp)"
+                      className="sm:col-span-1 h-8.5 px-3 rounded-xl bg-[var(--wf-page)] border border-[var(--wf-hairline)] text-[12px] text-[var(--wf-ink)] outline-none select-text"
+                    />
+                  )}
                   <select
                     value={mcpTransport}
                     onChange={(e) =>
-                      setMcpTransport(e.target.value as 'streamable-http' | 'sse')
+                      setMcpTransport(
+                        e.target.value as 'streamable-http' | 'sse' | 'stdio'
+                      )
                     }
                     className="h-8.5 px-2.5 rounded-xl bg-[var(--wf-page)] border border-[var(--wf-hairline)] text-[12px] text-[var(--wf-ink)] outline-none"
                   >
                     <option value="streamable-http">Streamable HTTP</option>
                     <option value="sse">SSE</option>
+                    <option value="stdio">本地 / stdio (VM 内安装)</option>
                   </select>
                   <select
                     value={mcpAuth}
@@ -510,9 +533,7 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
                 <span className="text-[11px] text-[var(--wf-secondary)]">一键全量导入：</span>
                 {accounts.map((acct) => {
                   const pendingCount = filtered.filter(
-                    (e) =>
-                      !e.installedAccountIds.includes(acct.id) &&
-                      (e.kind !== 'mcp' || Boolean(e.mcpUrl?.trim()))
+                    (e) => !e.installedAccountIds.includes(acct.id)
                   ).length;
                   return pendingCount > 0 ? (
                     <button
@@ -580,6 +601,13 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
                       {ext.kind === 'mcp' && ext.mcpUrl && (
                         <p className="text-[11px] font-mono text-[var(--wf-tertiary)] truncate">
                           {ext.mcpUrl}
+                        </p>
+                      )}
+                      {ext.kind === 'mcp' && !ext.mcpUrl && (
+                        <p className="text-[11px] font-mono text-[var(--wf-tertiary)] truncate">
+                          {ext.mcpCommand
+                            ? `stdio · ${ext.mcpCommand}`
+                            : '本地 / VM 内安装 MCP（按名称与说明同步安装）'}
                         </p>
                       )}
                       {ext.kind === 'skill' && ext.skillContent && (

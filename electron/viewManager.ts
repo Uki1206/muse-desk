@@ -743,9 +743,6 @@ export class ViewManager {
   ): Promise<{ ok: boolean; error?: string }> {
     const ext = this.store.getExtension(extensionId);
     if (!ext) return { ok: false, error: '未找到该扩展记录' };
-    if (ext.kind === 'mcp' && !ext.mcpUrl?.trim()) {
-      return { ok: false, error: '该 MCP 缺少有效 URL，请先编辑补全' };
-    }
     if (!this.getActiveTab(targetAccountId)) {
       await this.activateAccount(targetAccountId);
     }
@@ -777,14 +774,13 @@ export class ViewManager {
     const pending = this.store.getExtensions().filter((ext) => {
       if (kind !== 'all' && ext.kind !== kind) return false;
       if (ext.installedAccountIds.includes(targetAccountId)) return false;
-      if (ext.kind === 'mcp' && !ext.mcpUrl?.trim()) return false;
       return true;
     });
     if (pending.length === 0) {
       return {
         ok: false,
         count: 0,
-        error: '该账号已包含当前列表全部项目，或缺少有效 MCP URL',
+        error: '该账号已包含当前列表全部项目',
       };
     }
 
