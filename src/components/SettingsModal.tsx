@@ -238,11 +238,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            {updateState.status === 'available' && updateState.releaseNotes && (
-              <div className="p-3 rounded-xl bg-[var(--wf-well)] text-[11.5px] text-[var(--wf-secondary)] whitespace-pre-wrap max-h-24 overflow-y-auto leading-relaxed">
-                {updateState.releaseNotes}
-              </div>
-            )}
+            {updateState.releaseNotes &&
+              (updateState.status === 'available' ||
+                updateState.status === 'downloading' ||
+                updateState.status === 'downloaded' ||
+                updateState.status === 'up-to-date') && (
+                <div className="p-3 rounded-xl bg-[var(--wf-well)] border border-[var(--wf-hairline)] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[var(--wf-ink)]">
+                      v{updateState.latestVersion || updateState.currentVersion} 更新内容
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => window.museDesk.openReleasesPage(updateState.releaseUrl)}
+                      className="inline-flex items-center gap-1 text-[10.5px] text-[var(--wf-accent)] hover:underline"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      查看发布页
+                    </button>
+                  </div>
+                  <div className="text-[11.5px] text-[var(--wf-secondary)] whitespace-pre-wrap max-h-40 overflow-y-auto leading-relaxed select-text">
+                    {updateState.releaseNotes}
+                  </div>
+                </div>
+              )}
 
             {updateState.status === 'error' && (
               <button

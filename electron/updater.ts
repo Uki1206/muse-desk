@@ -36,9 +36,22 @@ function formatReleaseNotes(raw: unknown): string | undefined {
       .filter(Boolean)
       .join('\n');
   }
-  const stripped = text.replace(/<[^>]+>/g, '').trim();
-  if (!stripped) return undefined;
-  return stripped.length > 600 ? `${stripped.slice(0, 600)}…` : stripped;
+  const formatted = text
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '• ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!formatted) return undefined;
+  return formatted.length > 1200 ? `${formatted.slice(0, 1200)}…` : formatted;
 }
 
 export class UpdateService {
@@ -94,6 +107,8 @@ export class UpdateService {
       this.emitState({
         status: 'up-to-date',
         latestVersion: info.version,
+        releaseNotes: formatReleaseNotes(info.releaseNotes) ?? this.state.releaseNotes,
+        releaseUrl: `https://github.com/Uki1206/muse-desk/releases/tag/v${info.version}`,
         checkedAt: Date.now(),
         errorMessage: undefined,
       });
@@ -111,6 +126,7 @@ export class UpdateService {
       this.emitState({
         status: 'downloaded',
         latestVersion: info.version,
+        releaseNotes: formatReleaseNotes(info.releaseNotes) ?? this.state.releaseNotes,
         downloadPercent: 100,
       });
     });
@@ -189,6 +205,7 @@ export class UpdateService {
       return this.emitState({
         status: 'up-to-date',
         latestVersion: latest || this.state.currentVersion,
+        releaseNotes: formatReleaseNotes(data.body),
         releaseUrl: data.html_url || RELEASES_PAGE,
         checkedAt: Date.now(),
         errorMessage: undefined,

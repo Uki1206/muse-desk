@@ -1,3 +1,5 @@
+**中文** | [English](./README.en.md)
+
 # MuseDesk
 
 专为 **Muse AI** 打造的 **Warm Folio** 暖纸书卷质感桌面端多账号工作台，支持同时登录多个账号、后台静默预热秒切、Muse 形象与名称自动同步以及双屏并排对比。
