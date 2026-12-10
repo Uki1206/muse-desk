@@ -430,6 +430,11 @@ function registerIpcHandlers(): void {
     (_e, extensionId: string, targetAccountId: string) =>
       viewManager.syncExtensionToAccount(extensionId, targetAccountId)
   );
+  ipcMain.handle(
+    'extensions:sync-all',
+    (_e, targetAccountId: string, kind?: 'all' | 'mcp' | 'skill') =>
+      viewManager.syncAllExtensionsToAccount(targetAccountId, kind)
+  );
   ipcMain.handle('account:popout', (_e, accountId: string) =>
     viewManager.popOutAccount(accountId)
   );

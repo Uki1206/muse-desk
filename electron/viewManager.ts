@@ -24,6 +24,7 @@ import type {
 import { extractAccentFromDataUrl } from './colorExtract';
 import {
   AUDIT_EXTENSIONS_PROMPT,
+  buildBatchSyncPrompt,
   buildSyncPrompt,
   parseAuditReply,
 } from './extensions';
@@ -767,6 +768,56 @@ export class ViewManager {
     });
     this.emitSnapshot();
     return { ok: true };
+  }
+
+  public async syncAllExtensionsToAccount(
+    targetAccountId: string,
+    kind: 'all' | 'mcp' | 'skill' = 'all'
+  ): Promise<{ ok: boolean; count: number; error?: string }> {
+    const pending = this.store.getExtensions().filter((ext) => {
+      if (kind !== 'all' && ext.kind !== kind) return false;
+      if (ext.installedAccountIds.includes(targetAccountId)) return false;
+      if (ext.kind === 'mcp' && !ext.mcpUrl?.trim()) return false;
+      return true;
+    });
+    if (pending.length === 0) {
+      return {
+        ok: false,
+        count: 0,
+        error: '该账号已包含当前列表全部项目，或缺少有效 MCP URL',
+      };
+    }
+
+    if (!this.getActiveTab(targetAccountId)) {
+      await this.activateAccount(targetAccountId);
+    }
+    const tab = this.getActiveTab(targetAccountId);
+    if (!tab || tab.view.webContents.isDestroyed()) {
+      return { ok: false, count: 0, error: '目标账号窗口未就绪' };
+    }
+
+    const ok = await injectTheaterMessage(
+      tab.view.webContents,
+      buildBatchSyncPrompt(pending),
+      true
+    );
+    if (!ok) {
+      return {
+        ok: false,
+        count: 0,
+        error: '未找到目标账号输入框，请先切到对话界面',
+      };
+    }
+
+    for (const ext of pending) {
+      this.store.updateExtension(ext.id, {
+        installedAccountIds: Array.from(
+          new Set([...ext.installedAccountIds, targetAccountId])
+        ),
+      });
+    }
+    this.emitSnapshot();
+    return { ok: true, count: pending.length };
   }
 
   public async createTab(accountId?: string, url?: string): Promise<void> {

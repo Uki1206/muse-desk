@@ -186,6 +186,26 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
     }
   };
 
+  const handleSyncAllToAccount = async (acct: Account) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await window.museDesk.syncAllExtensionsToAccount(
+        acct.id,
+        filterKind
+      );
+      if (res.ok) {
+        setStatusText(
+          `已将 ${res.count} 项 Skill / MCP 一键发送给「${acct.name}」，切过去确认/授权即可`
+        );
+      } else {
+        setStatusText(res.error || '一键批量同步失败');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSkillFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -461,7 +481,7 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
           )}
 
           {/* Filter pills */}
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-1 rounded-full bg-[var(--wf-well)] p-0.5">
               {(
                 [
@@ -484,6 +504,39 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
                 </button>
               ))}
             </div>
+
+            {filtered.length > 0 && accounts.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] text-[var(--wf-secondary)]">一键全量导入：</span>
+                {accounts.map((acct) => {
+                  const pendingCount = filtered.filter(
+                    (e) =>
+                      !e.installedAccountIds.includes(acct.id) &&
+                      (e.kind !== 'mcp' || Boolean(e.mcpUrl?.trim()))
+                  ).length;
+                  return pendingCount > 0 ? (
+                    <button
+                      key={acct.id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleSyncAllToAccount(acct)}
+                      className="wf-press h-7 px-3 rounded-full text-[11.5px] font-medium bg-[var(--wf-accent)] text-[var(--wf-page)] hover:bg-[var(--wf-accent-hover)] inline-flex items-center gap-1 disabled:opacity-40"
+                    >
+                      <Send className="w-3 h-3" />
+                      一键同步 ({pendingCount}项) → {acct.name}
+                    </button>
+                  ) : (
+                    <span
+                      key={acct.id}
+                      className="h-7 px-2.5 rounded-full text-[11px] text-[var(--wf-tertiary)] bg-[var(--wf-well)] inline-flex items-center gap-1"
+                    >
+                      <Check className="w-3 h-3 text-[var(--wf-accent)]" />
+                      {acct.name} 已同步
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {filtered.length === 0 ? (

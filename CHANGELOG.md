@@ -1,5 +1,8 @@
 # MuseDesk Changelog
 
+## v1.5.2
+- 「技能 & MCP 共享中心」新增「一键全量导入」按钮，可将筛选出的全部未安装 Skill 与 MCP 一次性合并发送给指定 Muse 账号，不再需要逐条点击同步
+
 ## v1.5.1
 - 新增英文版仓库说明文档（`README.en.md`）及中/英文切换入口
 - 新增 `CHANGELOG.md` 并在 GitHub Actions 发版时自动提取版本更新说明同步至 GitHub Releases

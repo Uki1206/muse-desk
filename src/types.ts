@@ -240,6 +240,10 @@ export interface MuseDeskAPI {
     extensionId: string,
     targetAccountId: string
   ) => Promise<{ ok: boolean; error?: string }>;
+  syncAllExtensionsToAccount: (
+    targetAccountId: string,
+    kind?: 'all' | 'mcp' | 'skill'
+  ) => Promise<{ ok: boolean; count: number; error?: string }>;
 
   testProxy: (proxyUrl: string) => Promise<ProxyTestResult>;
 

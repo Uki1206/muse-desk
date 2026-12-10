@@ -78,6 +78,10 @@ const api: MuseDeskAPI = {
     ipcRenderer.invoke('extensions:import-reply', accountId),
   syncExtensionToAccount: (extensionId: string, targetAccountId: string) =>
     ipcRenderer.invoke('extensions:sync', extensionId, targetAccountId),
+  syncAllExtensionsToAccount: (
+    targetAccountId: string,
+    kind?: 'all' | 'mcp' | 'skill'
+  ) => ipcRenderer.invoke('extensions:sync-all', targetAccountId, kind),
 
   testProxy: (proxyUrl: string) => ipcRenderer.invoke('proxy:test', proxyUrl),
 

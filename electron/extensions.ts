@@ -143,3 +143,48 @@ export function buildSyncPrompt(ext: SharedExtension): string {
     .filter(Boolean)
     .join('\n');
 }
+
+export function buildBatchSyncPrompt(extensions: SharedExtension[]): string {
+  const mcps = extensions.filter((e) => e.kind === 'mcp' && Boolean(e.mcpUrl?.trim()));
+  const skills = extensions.filter((e) => e.kind === 'skill');
+
+  const sections: string[] = [
+    `请帮我批量在你当前账号环境中配置并安装以下 ${mcps.length + skills.length} 项扩展能力（如需 OAuth 授权请逐项提示确认）：`,
+  ];
+
+  if (mcps.length > 0) {
+    sections.push('', `### 一、远程 MCP / Custom Connectors（共 ${mcps.length} 项）`);
+    mcps.forEach((ext, i) => {
+      const transportLabel =
+        ext.mcpTransport === 'sse' ? 'remote SSE' : 'remote streamable HTTP';
+      const authLabel =
+        ext.mcpAuth === 'api-key'
+          ? 'API Key / Bearer Token'
+          : ext.mcpAuth === 'none'
+            ? 'None'
+            : 'OAuth';
+      sections.push(
+        `${i + 1}. Name: ${ext.name}`,
+        `   Transport: ${transportLabel}`,
+        `   URL: ${ext.mcpUrl}`,
+        `   Auth: ${authLabel}`,
+        ...(ext.description ? [`   Purpose: ${ext.description}`] : [])
+      );
+    });
+  }
+
+  if (skills.length > 0) {
+    sections.push('', `### 二、自定义 Skills（共 ${skills.length} 项，请保存为持久化 Skill）`);
+    skills.forEach((ext, i) => {
+      sections.push(
+        `${i + 1}. Skill 名称：${ext.name}`,
+        ...(ext.description ? [`   用途说明：${ext.description}`] : []),
+        '```markdown',
+        ext.skillContent?.trim() || `# ${ext.name}\n\n${ext.description}`,
+        '```'
+      );
+    });
+  }
+
+  return sections.join('\n');
+}
