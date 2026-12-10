@@ -1,4 +1,5 @@
 import { nativeImage } from 'electron';
+import type { ScheduledTask } from '../src/types';
 
 interface AvatarRect {
   x: number;
@@ -12,6 +13,7 @@ interface RawProfileMatch {
   avatarDataUrl?: string;
   avatarSrc?: string;
   avatarRect?: AvatarRect;
+  scheduledTasks?: ScheduledTask[];
 }
 
 const EXTRACT_PROFILE_SCRIPT = `(() => {
@@ -168,6 +170,56 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
 
   const allTextNodes = collectTextNodes(document.body);
 
+  // Extract scheduled tasks from right-hand panel ("2项预定任务" / "Scheduled tasks")
+  let scheduledTasks = undefined;
+  try {
+    const taskHeader = allTextNodes.find((n) =>
+      /^(\\d+\\s*项预定任务|预定任务|Scheduled\\s*tasks?)$/i.test(n.text)
+    );
+    if (taskHeader) {
+      let panel = taskHeader.el.parentElement;
+      for (let d = 0; d < 4 && panel; d++) {
+        const pr = panel.getBoundingClientRect();
+        if (pr.height >= 120 && pr.width <= 520) break;
+        panel = panel.parentElement;
+      }
+      if (panel) {
+        const sectionTexts = collectTextNodes(panel)
+          .filter(
+            (n) =>
+              n.rect.top > taskHeader.rect.bottom + 2 &&
+              n.rect.top < taskHeader.rect.bottom + 360 &&
+              !/^(查看所有预定任务|今天|昨天|Today|Yesterday)$/i.test(n.text)
+          )
+          .sort((a, b) => a.rect.top - b.rect.top);
+
+        // Stop if we hit "查看所有预定任务" or "今天"
+        const stopNode = collectTextNodes(panel).find((n) =>
+          /^(查看所有预定任务|今天|Today)$/i.test(n.text)
+        );
+        const maxTop = stopNode ? stopNode.rect.top - 2 : taskHeader.rect.bottom + 320;
+        const scoped = sectionTexts.filter((n) => n.rect.top < maxTop);
+
+        const tasks = [];
+        let current = null;
+        for (const item of scoped) {
+          const isTime = /(明天|今天|后天|周[一二三四五六日天]|\\d{1,2}:\\d{2}|\\d+月\\d+日|AM|PM)/i.test(item.text);
+          const isFreq = /^(每日|每天|每周|每月|一次|工作日|Daily|Weekly|Monthly|Once)$/i.test(item.text);
+          if (!isTime && !isFreq) {
+            if (current && current.title) tasks.push(current);
+            current = { title: item.text, timeText: '' };
+          } else if (current) {
+            if (isTime && !current.timeText) current.timeText = item.text;
+            else if (isFreq && !current.frequency) current.frequency = item.text;
+          }
+          if (tasks.length >= 12) break;
+        }
+        if (current && current.title) tasks.push(current);
+        scheduledTasks = tasks;
+      }
+    }
+  } catch {}
+
   // Layout A: Wide right profile panel anchored by status text ("已连接" / "Connected" etc.)
   for (const item of allTextNodes) {
     if (!STATUS_RE.test(item.text)) continue;
@@ -193,9 +245,10 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
             .sort((a, b) => a.rect.top - b.rect.top);
 
           const matchedName = cardTexts[0]?.text || '';
-          if (captured || matchedName) {
+          if (captured || matchedName || scheduledTasks) {
             return {
               name: matchedName || undefined,
+              scheduledTasks,
               ...(captured || {}),
             };
           }
@@ -247,13 +300,18 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
         }
       }
 
-      if (captured || bestName) {
+      if (captured || bestName || scheduledTasks) {
         return {
           name: bestName || undefined,
+          scheduledTasks,
           ...(captured || {}),
         };
       }
     }
+  }
+
+  if (scheduledTasks) {
+    return { scheduledTasks };
   }
 
   return null;
@@ -319,7 +377,11 @@ async function captureAvatarRegion(
 export async function extractAndSyncProfile(
   wc: Electron.WebContents,
   ses: Electron.Session
-): Promise<{ name?: string; avatarUrl?: string } | null> {
+): Promise<{
+  name?: string;
+  avatarUrl?: string;
+  scheduledTasks?: ScheduledTask[];
+} | null> {
   if (wc.isDestroyed()) return null;
   try {
     const raw = (await wc.executeJavaScript(
@@ -336,10 +398,11 @@ export async function extractAndSyncProfile(
       avatarUrl = await captureAvatarRegion(wc, raw.avatarRect);
     }
 
-    if (!raw.name && !avatarUrl) return null;
+    if (!raw.name && !avatarUrl && !raw.scheduledTasks) return null;
     return {
       name: raw.name,
       avatarUrl,
+      scheduledTasks: raw.scheduledTasks,
     };
   } catch {
     return null;

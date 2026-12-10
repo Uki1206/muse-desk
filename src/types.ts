@@ -10,6 +10,12 @@ export type AccentColorKey =
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export interface ScheduledTask {
+  title: string;
+  timeText: string;
+  frequency?: string;
+}
+
 export interface Account {
   id: string;
   name: string;
@@ -17,6 +23,9 @@ export interface Account {
   color: AccentColorKey;
   avatarText: string;
   avatarUrl?: string;
+  accentHexLight?: string;
+  accentHexDark?: string;
+  scheduledTasks?: ScheduledTask[];
   customName?: boolean;
   customAvatar?: boolean;
   note: string;
@@ -67,6 +76,7 @@ export interface AppSettings {
   pinHash: string;
   autoLockMinutes: number;
   preloadAccounts: boolean;
+  dynamicAccent: boolean;
 }
 
 export interface SplitState {
@@ -113,6 +123,7 @@ export interface AppSnapshot {
   isAlwaysOnTop: boolean;
   isLocked: boolean;
   micaActive: boolean;
+  isMiniMode: boolean;
   appVersion: string;
 }
 
@@ -156,7 +167,8 @@ export type AcceleratorCommand =
   | { type: 'open-settings' }
   | { type: 'new-tab' }
   | { type: 'close-tab' }
-  | { type: 'lock-app' };
+  | { type: 'lock-app' }
+  | { type: 'toggle-mini' };
 
 export interface ContextActionEvent {
   action: 'edit' | 'new-account' | 'open-settings' | 'check-updates';
@@ -188,8 +200,13 @@ export interface MuseDeskAPI {
   closeTab: (accountId: string, tabId: string) => Promise<void>;
 
   toggleAlwaysOnTop: () => Promise<boolean>;
+  toggleMiniMode: () => Promise<boolean>;
   popOutAccount: (accountId: string) => Promise<void>;
   setAccountCooldown: (accountId: string, minutes: number | null, label?: string) => Promise<void>;
+
+  theaterExtractLastReply: (accountId: string) => Promise<string | null>;
+  theaterSendText: (accountId: string, text: string, autoSend: boolean) => Promise<boolean>;
+  theaterNewSideChat: (accountId: string) => Promise<boolean>;
 
   testProxy: (proxyUrl: string) => Promise<ProxyTestResult>;
 

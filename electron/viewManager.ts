@@ -19,9 +19,15 @@ import type {
   DownloadItem,
   StageBounds,
 } from '../src/types';
+import { extractAccentFromDataUrl } from './colorExtract';
 import { showWebContextMenu } from './menu';
 import { extractAndSyncProfile } from './profileSync';
 import { ConfigStore } from './store';
+import {
+  clickNewSideChat,
+  extractLastAssistantReply,
+  injectTheaterMessage,
+} from './theater';
 
 interface TabInstance {
   id: string;
@@ -89,6 +95,7 @@ export class ViewManager {
     isAlwaysOnTop: boolean;
     isLocked: boolean;
     micaActive: boolean;
+    isMiniMode: boolean;
   };
 
   constructor(
@@ -98,6 +105,7 @@ export class ViewManager {
       isAlwaysOnTop: boolean;
       isLocked: boolean;
       micaActive: boolean;
+      isMiniMode: boolean;
     },
     onStateChanged?: () => void
   ) {
@@ -108,6 +116,15 @@ export class ViewManager {
 
     for (const acct of this.store.getAccounts()) {
       this.runtime.set(acct.id, this.createDefaultRuntime(acct));
+      if (acct.avatarUrl && (!acct.accentHexLight || !acct.accentHexDark)) {
+        const extracted = extractAccentFromDataUrl(acct.avatarUrl);
+        if (extracted) {
+          this.store.updateAccount(acct.id, {
+            accentHexLight: extracted.lightHex,
+            accentHexDark: extracted.darkHex,
+          });
+        }
+      }
     }
 
     this.hibernateTimer = setInterval(() => this.runAutoHibernate(), 60_000);
@@ -288,6 +305,8 @@ export class ViewManager {
         sendAccel({ type: 'close-tab' });
       } else if (lower === 'l' && !input.shift) {
         sendAccel({ type: 'lock-app' });
+      } else if (lower === 'm' && !input.shift) {
+        sendAccel({ type: 'toggle-mini' });
       } else if (input.key === '\\' && !input.shift) {
         sendAccel({ type: 'toggle-split' });
       } else if (lower === 'r' && !input.shift) {
@@ -616,6 +635,19 @@ export class ViewManager {
     ) {
       patch.avatarUrl = profile.avatarUrl;
       if (force) patch.customAvatar = false;
+      const extracted = extractAccentFromDataUrl(profile.avatarUrl);
+      if (extracted) {
+        patch.accentHexLight = extracted.lightHex;
+        patch.accentHexDark = extracted.darkHex;
+      }
+    }
+
+    if (profile.scheduledTasks) {
+      const prevJson = JSON.stringify(account.scheduledTasks ?? []);
+      const nextJson = JSON.stringify(profile.scheduledTasks);
+      if (prevJson !== nextJson) {
+        patch.scheduledTasks = profile.scheduledTasks;
+      }
     }
 
     if (Object.keys(patch).length > 0) {
@@ -624,6 +656,28 @@ export class ViewManager {
     }
 
     return profile;
+  }
+
+  public async theaterExtractLastReply(accountId: string): Promise<string | null> {
+    const tab = this.getActiveTab(accountId);
+    if (!tab || tab.view.webContents.isDestroyed()) return null;
+    return extractLastAssistantReply(tab.view.webContents);
+  }
+
+  public async theaterSendText(
+    accountId: string,
+    text: string,
+    autoSend: boolean
+  ): Promise<boolean> {
+    const tab = this.getActiveTab(accountId);
+    if (!tab || tab.view.webContents.isDestroyed()) return false;
+    return injectTheaterMessage(tab.view.webContents, text, autoSend);
+  }
+
+  public async theaterNewSideChat(accountId: string): Promise<boolean> {
+    const tab = this.getActiveTab(accountId);
+    if (!tab || tab.view.webContents.isDestroyed()) return false;
+    return clickNewSideChat(tab.view.webContents);
   }
 
   public async createTab(accountId?: string, url?: string): Promise<void> {
@@ -1081,9 +1135,15 @@ export class ViewManager {
   }
 
   public async createAccount(draft: AccountDraft): Promise<Account> {
+    const extracted = draft.avatarUrl
+      ? extractAccentFromDataUrl(draft.avatarUrl)
+      : null;
     const account = this.store.createAccount({
       ...draft,
       url: normalizeUrl(draft.url),
+      ...(extracted
+        ? { accentHexLight: extracted.lightHex, accentHexDark: extracted.darkHex }
+        : {}),
     });
     this.runtime.set(account.id, this.createDefaultRuntime(account));
     await this.activateAccount(account.id);
@@ -1092,7 +1152,19 @@ export class ViewManager {
 
   public async updateAccount(id: string, patch: Partial<Account>): Promise<void> {
     const prev = this.store.getAccount(id);
-    const nextPatch = patch.url ? { ...patch, url: normalizeUrl(patch.url) } : patch;
+    const nextPatch: Partial<Account> = patch.url
+      ? { ...patch, url: normalizeUrl(patch.url) }
+      : { ...patch };
+    if (patch.avatarUrl && patch.avatarUrl !== prev?.avatarUrl) {
+      const extracted = extractAccentFromDataUrl(patch.avatarUrl);
+      if (extracted) {
+        nextPatch.accentHexLight = extracted.lightHex;
+        nextPatch.accentHexDark = extracted.darkHex;
+      }
+    } else if (patch.avatarUrl === undefined && 'avatarUrl' in patch) {
+      nextPatch.accentHexLight = undefined;
+      nextPatch.accentHexDark = undefined;
+    }
     const updated = this.store.updateAccount(id, nextPatch);
     if (!updated || !prev) return;
 
@@ -1301,6 +1373,7 @@ export class ViewManager {
       isAlwaysOnTop: flags.isAlwaysOnTop,
       isLocked: flags.isLocked,
       micaActive: flags.micaActive,
+      isMiniMode: flags.isMiniMode,
       appVersion: app.getVersion(),
     };
   }

@@ -7,6 +7,7 @@ import {
   nativeImage,
   nativeTheme,
   powerMonitor,
+  screen,
   shell,
 } from 'electron';
 import fs from 'node:fs';
@@ -38,6 +39,14 @@ let idleLockTimer: NodeJS.Timeout | null = null;
 let isQuitting = false;
 let isLocked = false;
 let micaActive = false;
+let isMiniMode = false;
+let preMiniState: {
+  bounds: Electron.Rectangle;
+  isMaximized: boolean;
+  alwaysOnTop: boolean;
+  splitEnabled: boolean;
+  splitSecondaryId: string | null;
+} | null = null;
 let currentGlobalShortcut = '';
 
 function resolveAssetPath(filename: string): string {
@@ -179,6 +188,7 @@ function createWindow(): void {
       isAlwaysOnTop: !mainWindow || mainWindow.isDestroyed() ? false : mainWindow.isAlwaysOnTop(),
       isLocked,
       micaActive,
+      isMiniMode,
     }),
     () => updateTray()
   );
@@ -198,7 +208,7 @@ function createWindow(): void {
   }, 30_000);
 
   const saveBounds = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow || mainWindow.isDestroyed() || isMiniMode) return;
     const maximized = mainWindow.isMaximized();
     const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
     store.setWindowBounds({ ...bounds, isMaximized: maximized });
@@ -333,6 +343,69 @@ function registerIpcHandlers(): void {
     viewManager.emitSnapshot();
     return next;
   });
+  ipcMain.handle('window:toggle-mini', async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    if (!isMiniMode) {
+      const wasMaximized = mainWindow.isMaximized();
+      const normalBounds = wasMaximized
+        ? mainWindow.getNormalBounds()
+        : mainWindow.getBounds();
+      const split = store.getSplit();
+      preMiniState = {
+        bounds: normalBounds,
+        isMaximized: wasMaximized,
+        alwaysOnTop: mainWindow.isAlwaysOnTop(),
+        splitEnabled: split.enabled,
+        splitSecondaryId: split.secondaryId,
+      };
+      if (wasMaximized) mainWindow.unmaximize();
+      if (split.enabled) {
+        await viewManager.setSplitEnabled(false);
+      }
+      const display = screen.getDisplayMatching(normalBounds);
+      const wa = display.workArea;
+      const miniW = Math.min(420, wa.width - 24);
+      const miniH = Math.min(680, wa.height - 24);
+      const miniX = wa.x + wa.width - miniW - 18;
+      const miniY = wa.y + Math.round((wa.height - miniH) / 2);
+
+      isMiniMode = true;
+      mainWindow.setMinimumSize(360, 500);
+      mainWindow.setBounds({ x: miniX, y: miniY, width: miniW, height: miniH });
+      mainWindow.setAlwaysOnTop(true);
+      viewManager.emitSnapshot();
+      return true;
+    }
+
+    isMiniMode = false;
+    const saved = preMiniState;
+    preMiniState = null;
+    mainWindow.setMinimumSize(960, 620);
+    if (saved) {
+      mainWindow.setAlwaysOnTop(saved.alwaysOnTop);
+      mainWindow.setBounds(saved.bounds);
+      if (saved.isMaximized) mainWindow.maximize();
+      if (saved.splitEnabled) {
+        await viewManager.setSplitEnabled(true, saved.splitSecondaryId);
+      }
+    } else {
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setSize(1320, 840);
+    }
+    viewManager.emitSnapshot();
+    return false;
+  });
+  ipcMain.handle('theater:extract-reply', (_e, accountId: string) =>
+    viewManager.theaterExtractLastReply(accountId)
+  );
+  ipcMain.handle(
+    'theater:send-text',
+    (_e, accountId: string, text: string, autoSend: boolean) =>
+      viewManager.theaterSendText(accountId, text, autoSend)
+  );
+  ipcMain.handle('theater:new-side-chat', (_e, accountId: string) =>
+    viewManager.theaterNewSideChat(accountId)
+  );
   ipcMain.handle('account:popout', (_e, accountId: string) =>
     viewManager.popOutAccount(accountId)
   );

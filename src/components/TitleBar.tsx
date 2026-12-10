@@ -3,11 +3,14 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpCircle,
+  CalendarClock,
   Columns2,
   Copy,
   Download,
   Globe,
   Lock,
+  Maximize2,
+  Minimize2,
   Minus,
   PanelLeft,
   Pin,
@@ -31,18 +34,23 @@ interface TitleBarProps {
   split: SplitState;
   isMaximized: boolean;
   isAlwaysOnTop: boolean;
+  isMiniMode: boolean;
   hasPin: boolean;
+  totalTaskCount: number;
   updateDownloadedVersion?: string;
   hasDownloads: boolean;
   downloadsOpen: boolean;
   findOpen: boolean;
   onToggleSidebar: () => void;
+  onSelectAccount: (id: string) => void;
   onToggleFind: () => void;
   onToggleDownloads: () => void;
   onOpenCommandPalette: () => void;
+  onOpenTasks: () => void;
   onToggleSplit: (secondaryId?: string) => void;
   onCreateTab: () => void;
   onToggleAlwaysOnTop: () => void;
+  onToggleMiniMode: () => void;
   onLockApp: () => void;
   onInstallUpdate: () => void;
 }
@@ -63,18 +71,23 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   split,
   isMaximized,
   isAlwaysOnTop,
+  isMiniMode,
   hasPin,
+  totalTaskCount,
   updateDownloadedVersion,
   hasDownloads,
   downloadsOpen,
   findOpen,
   onToggleSidebar,
+  onSelectAccount,
   onToggleFind,
   onToggleDownloads,
   onOpenCommandPalette,
+  onOpenTasks,
   onToggleSplit,
   onCreateTab,
   onToggleAlwaysOnTop,
+  onToggleMiniMode,
   onLockApp,
   onInstallUpdate,
 }) => {
@@ -123,6 +136,70 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       void onToggleSplit(other.id);
     }
   };
+
+  if (isMiniMode) {
+    return (
+      <header className="app-drag h-11 shrink-0 px-2.5 flex items-center justify-between gap-2">
+        <div className="app-no-drag flex items-center gap-1 overflow-x-auto">
+          {accounts.map((acct) => {
+            const active = acct.id === focusedAccount?.id;
+            return (
+              <button
+                key={acct.id}
+                type="button"
+                onClick={() => onSelectAccount(acct.id)}
+                title={acct.name}
+                className={`wf-press h-7 pl-1 pr-2 rounded-full flex items-center gap-1.5 text-[11.5px] shrink-0 transition-all ${
+                  active
+                    ? 'bg-[var(--wf-page)] text-[var(--wf-ink)] font-medium shadow-2xs border border-[var(--wf-accent)]'
+                    : 'bg-[var(--wf-well)] text-[var(--wf-secondary)] hover:text-[var(--wf-ink)]'
+                }`}
+              >
+                {acct.avatarUrl ? (
+                  <img
+                    src={acct.avatarUrl}
+                    alt={acct.name}
+                    className="w-5 h-5 rounded-full object-cover"
+                  />
+                ) : (
+                  <DefaultMuseAvatar color={acct.color} size={20} className="rounded-full" />
+                )}
+                <span className="font-editorial max-w-[74px] truncate">{acct.name}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="app-no-drag flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleMiniMode}
+            title="还原主窗口 (Ctrl+M)"
+            className="wf-press h-7 px-2.5 rounded-full bg-[var(--wf-accent)] text-[var(--wf-page)] hover:bg-[var(--wf-accent-hover)] inline-flex items-center gap-1 text-[11px] font-medium"
+          >
+            <Maximize2 className="w-3 h-3" />
+            <span>还原</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.museDesk.windowMinimize()}
+            title="最小化"
+            className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)]"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => window.museDesk.windowClose()}
+            title="关闭"
+            className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-white hover:bg-[var(--wf-flag)]"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header className="app-drag h-12 shrink-0 px-3 flex items-center justify-between gap-2">
@@ -348,6 +425,21 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
           <button
             type="button"
+            onClick={onOpenTasks}
+            title="多号预定任务看板"
+            className="wf-press relative h-6 px-2 rounded-full flex items-center gap-1 text-[11px] font-medium text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-page)]"
+          >
+            <CalendarClock className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">日程</span>
+            {totalTaskCount > 0 && (
+              <span className="px-1 rounded-full text-[9.5px] font-semibold tabular-nums bg-[var(--wf-accent-soft)] text-[var(--wf-accent)]">
+                {totalTaskCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleAlwaysOnTop}
             title={isAlwaysOnTop ? '取消窗口置顶' : '窗口置顶'}
             className={`wf-press h-6 w-6 rounded-full flex items-center justify-center ${
@@ -357,6 +449,15 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             }`}
           >
             <Pin className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMiniMode}
+            title="桌面迷你伴侣小窗 (Ctrl+M)"
+            className="wf-press h-6 w-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-accent)] hover:bg-[var(--wf-page)]"
+          >
+            <Minimize2 className="w-3.5 h-3.5" />
           </button>
 
           {hasPin && (

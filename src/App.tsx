@@ -9,6 +9,8 @@ import { Sidebar } from './components/Sidebar';
 import { SplitBar } from './components/SplitBar';
 import { StagePlaceholder } from './components/StagePlaceholder';
 import { TabStrip } from './components/TabStrip';
+import { TasksModal } from './components/TasksModal';
+import { TheaterBar } from './components/TheaterBar';
 import { TitleBar } from './components/TitleBar';
 import { ACCENT_PALETTES } from './constants';
 import type {
@@ -33,10 +35,12 @@ export const App: React.FC = () => {
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [tasksModalOpen, setTasksModalOpen] = useState(false);
+  const [theaterOpen, setTheaterOpen] = useState(false);
   const [backdropImage, setBackdropImage] = useState<string | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
-    currentVersion: '1.3.1',
+    currentVersion: '1.4.0',
     canAutoInstall: false,
   });
 
@@ -45,7 +49,7 @@ export const App: React.FC = () => {
   snapshotRef.current = snapshot;
 
   const anyOverlayOpen =
-    accountModalOpen || settingsModalOpen || commandPaletteOpen;
+    accountModalOpen || settingsModalOpen || commandPaletteOpen || tasksModalOpen;
 
   // Apply resolved theme and Mica attributes to root element
   useEffect(() => {
@@ -144,6 +148,9 @@ export const App: React.FC = () => {
           window.museDesk.lockApp();
         }
         break;
+      case 'toggle-mini':
+        void window.museDesk.toggleMiniMode();
+        break;
     }
   }, [commandPaletteOpen, openModalWithBackdrop]);
 
@@ -227,6 +234,9 @@ export const App: React.FC = () => {
       } else if (lower === 'l' && !e.shiftKey) {
         e.preventDefault();
         handleAccelerator({ type: 'lock-app' });
+      } else if (lower === 'm' && !e.shiftKey) {
+        e.preventDefault();
+        handleAccelerator({ type: 'toggle-mini' });
       } else if (e.key === '\\' && !e.shiftKey) {
         e.preventDefault();
         handleAccelerator({ type: 'toggle-split' });
@@ -288,6 +298,8 @@ export const App: React.FC = () => {
     snapshot?.activeAccountId,
     snapshot?.split.enabled,
     snapshot?.split.focusedPane,
+    snapshot?.isMiniMode,
+    theaterOpen,
     snapshot?.runtime,
   ]);
 
@@ -311,6 +323,44 @@ export const App: React.FC = () => {
       0
     );
   }, [snapshot]);
+
+  const totalTaskCount = useMemo(() => {
+    if (!snapshot) return 0;
+    return snapshot.accounts.reduce(
+      (sum, a) => sum + (a.scheduledTasks?.length ?? 0),
+      0
+    );
+  }, [snapshot]);
+
+  // Dynamic Portrait Accent per focused Muse
+  useEffect(() => {
+    const rootStyle = document.documentElement.style;
+    if (!snapshot || !snapshot.settings.dynamicAccent || !focusedAccount) {
+      rootStyle.removeProperty('--wf-accent');
+      rootStyle.removeProperty('--wf-accent-hover');
+      rootStyle.removeProperty('--wf-accent-soft');
+      return;
+    }
+    const isDark = snapshot.resolvedTheme === 'dark';
+    const hex = isDark
+      ? focusedAccount.accentHexDark
+      : focusedAccount.accentHexLight;
+    if (!hex) {
+      rootStyle.removeProperty('--wf-accent');
+      rootStyle.removeProperty('--wf-accent-hover');
+      rootStyle.removeProperty('--wf-accent-soft');
+      return;
+    }
+    rootStyle.setProperty('--wf-accent', hex);
+    rootStyle.setProperty('--wf-accent-hover', hex);
+    rootStyle.setProperty('--wf-accent-soft', `${hex}24`);
+  }, [
+    snapshot?.settings.dynamicAccent,
+    snapshot?.resolvedTheme,
+    focusedAccount?.id,
+    focusedAccount?.accentHexLight,
+    focusedAccount?.accentHexDark,
+  ]);
 
   if (!snapshot) {
     return (
@@ -348,7 +398,9 @@ export const App: React.FC = () => {
         split={snapshot.split}
         isMaximized={snapshot.isMaximized}
         isAlwaysOnTop={snapshot.isAlwaysOnTop}
+        isMiniMode={snapshot.isMiniMode}
         hasPin={Boolean(snapshot.settings.pinHash)}
+        totalTaskCount={totalTaskCount}
         updateDownloadedVersion={
           updateState.status === 'downloaded' ? updateState.latestVersion : undefined
         }
@@ -360,52 +412,75 @@ export const App: React.FC = () => {
             sidebarCollapsed: !snapshot.settings.sidebarCollapsed,
           })
         }
+        onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
         onToggleFind={() => setFindOpen((v) => !v)}
         onToggleDownloads={() => setDownloadsOpen((v) => !v)}
         onOpenCommandPalette={() =>
           void openModalWithBackdrop(() => setCommandPaletteOpen(true))
+        }
+        onOpenTasks={() =>
+          void openModalWithBackdrop(() => setTasksModalOpen(true))
         }
         onToggleSplit={(secondaryId) =>
           void window.museDesk.setSplitEnabled(!snapshot.split.enabled, secondaryId)
         }
         onCreateTab={() => void window.museDesk.createTab()}
         onToggleAlwaysOnTop={() => void window.museDesk.toggleAlwaysOnTop()}
+        onToggleMiniMode={() => void window.museDesk.toggleMiniMode()}
         onLockApp={() => window.museDesk.lockApp()}
         onInstallUpdate={() => window.museDesk.installUpdate()}
       />
 
-      <div className="flex-1 min-h-0 flex pr-3 pb-3 gap-1">
-        <Sidebar
-          accounts={snapshot.accounts}
-          runtime={snapshot.runtime}
-          activeAccountId={snapshot.activeAccountId}
-          split={snapshot.split}
-          collapsed={snapshot.settings.sidebarCollapsed}
-          theme={snapshot.settings.theme}
-          totalMemoryMB={totalMemoryMB}
-          hasUpdateAvailable={
-            updateState.status === 'available' || updateState.status === 'downloaded'
-          }
-          onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
-          onOpenInSplit={(id) => void window.museDesk.setSplitEnabled(true, id)}
-          onReorderAccounts={(orderedIds) => void window.museDesk.reorderAccounts(orderedIds)}
-          onAddAccount={() => {
-            setEditingAccount(null);
-            void openModalWithBackdrop(() => setAccountModalOpen(true));
-          }}
-          onHibernateInactive={() => void window.museDesk.hibernateInactive()}
-          onSetTheme={(mode) => void window.museDesk.updateSettings({ theme: mode })}
-          onOpenSettings={() =>
-            void openModalWithBackdrop(() => setSettingsModalOpen(true))
-          }
-        />
+      <div
+        className={`flex-1 min-h-0 flex pb-3 gap-1 ${
+          snapshot.isMiniMode ? 'px-2.5' : 'pr-3'
+        }`}
+      >
+        {!snapshot.isMiniMode && (
+          <Sidebar
+            accounts={snapshot.accounts}
+            runtime={snapshot.runtime}
+            activeAccountId={snapshot.activeAccountId}
+            split={snapshot.split}
+            collapsed={snapshot.settings.sidebarCollapsed}
+            theme={snapshot.settings.theme}
+            totalMemoryMB={totalMemoryMB}
+            hasUpdateAvailable={
+              updateState.status === 'available' || updateState.status === 'downloaded'
+            }
+            onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
+            onOpenInSplit={(id) => void window.museDesk.setSplitEnabled(true, id)}
+            onReorderAccounts={(orderedIds) => void window.museDesk.reorderAccounts(orderedIds)}
+            onAddAccount={() => {
+              setEditingAccount(null);
+              void openModalWithBackdrop(() => setAccountModalOpen(true));
+            }}
+            onHibernateInactive={() => void window.museDesk.hibernateInactive()}
+            onSetTheme={(mode) => void window.museDesk.updateSettings({ theme: mode })}
+            onOpenSettings={() =>
+              void openModalWithBackdrop(() => setSettingsModalOpen(true))
+            }
+          />
+        )}
 
         <main className="flex-1 min-w-0 min-h-0 flex flex-col">
           <SplitBar
             accounts={snapshot.accounts}
             split={snapshot.split}
+            theaterOpen={theaterOpen}
             onFocusPane={(pane) => void window.museDesk.setFocusedPane(pane)}
-            onCloseSplit={() => void window.museDesk.setSplitEnabled(false)}
+            onToggleTheater={() => setTheaterOpen((v) => !v)}
+            onCloseSplit={() => {
+              setTheaterOpen(false);
+              void window.museDesk.setSplitEnabled(false);
+            }}
+          />
+
+          <TheaterBar
+            open={theaterOpen}
+            accounts={snapshot.accounts}
+            split={snapshot.split}
+            onClose={() => setTheaterOpen(false)}
           />
 
           {focusedAccount && focusedRuntime && (
@@ -502,6 +577,10 @@ export const App: React.FC = () => {
         }}
         onCreateTab={() => void window.museDesk.createTab()}
         onToggleAlwaysOnTop={() => void window.museDesk.toggleAlwaysOnTop()}
+        onToggleMiniMode={() => void window.museDesk.toggleMiniMode()}
+        onOpenTasks={() =>
+          void openModalWithBackdrop(() => setTasksModalOpen(true))
+        }
         onPopOutFocused={() => {
           if (focusedAccount) void window.museDesk.popOutAccount(focusedAccount.id);
         }}
@@ -515,6 +594,13 @@ export const App: React.FC = () => {
           void openModalWithBackdrop(() => setSettingsModalOpen(true));
           void window.museDesk.checkForUpdates();
         }}
+      />
+
+      <TasksModal
+        open={tasksModalOpen}
+        accounts={snapshot.accounts}
+        onClose={() => setTasksModalOpen(false)}
+        onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
       />
 
       <LockScreen

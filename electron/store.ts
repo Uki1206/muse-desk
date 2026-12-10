@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pinHash: '',
   autoLockMinutes: 0,
   preloadAccounts: true,
+  dynamicAccent: true,
 };
 
 export const DEFAULT_SPLIT: SplitState = {
@@ -281,6 +282,13 @@ export class ConfigStore {
             ? item.avatarText.slice(0, 2)
             : String(idx + 1),
         avatarUrl: typeof item.avatarUrl === 'string' ? item.avatarUrl : undefined,
+        accentHexLight:
+          typeof item.accentHexLight === 'string' ? item.accentHexLight : undefined,
+        accentHexDark:
+          typeof item.accentHexDark === 'string' ? item.accentHexDark : undefined,
+        scheduledTasks: Array.isArray(item.scheduledTasks)
+          ? item.scheduledTasks
+          : undefined,
         customName: Boolean(item.customName),
         customAvatar: Boolean(item.customAvatar),
         note: typeof item.note === 'string' ? item.note : '',

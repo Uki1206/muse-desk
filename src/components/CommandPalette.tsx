@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CalendarClock,
   Columns2,
   ExternalLink,
   Lock,
+  Minimize2,
   MoonStar,
   Pin,
   Plus,
@@ -37,6 +39,8 @@ interface CommandPaletteProps {
   onAddAccount: () => void;
   onCreateTab: () => void;
   onToggleAlwaysOnTop: () => void;
+  onToggleMiniMode: () => void;
+  onOpenTasks: () => void;
   onPopOutFocused: () => void;
   onLockApp: () => void;
   onHibernateInactive: () => void;
@@ -58,6 +62,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onAddAccount,
   onCreateTab,
   onToggleAlwaysOnTop,
+  onToggleMiniMode,
+  onOpenTasks,
   onPopOutFocused,
   onLockApp,
   onHibernateInactive,
@@ -120,6 +126,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         badge: 'Ctrl+N',
         icon: <Plus className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
         run: onAddAccount,
+      },
+      {
+        id: 'action-mini',
+        label: '切换桌面迷你伴侣小窗',
+        badge: 'Ctrl+M',
+        icon: <Minimize2 className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
+        run: onToggleMiniMode,
+      },
+      {
+        id: 'action-tasks',
+        label: '查看多号预定任务看板',
+        icon: <CalendarClock className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
+        run: onOpenTasks,
       },
       {
         id: 'action-top',
@@ -186,6 +205,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     isAlwaysOnTop,
     onCreateTab,
     onToggleAlwaysOnTop,
+    onToggleMiniMode,
+    onOpenTasks,
     onPopOutFocused,
     onLockApp,
     onHibernateInactive,

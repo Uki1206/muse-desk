@@ -1,19 +1,23 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import type { Account, SplitState } from '../types';
 import { DefaultMuseAvatar } from './DefaultMuseAvatar';
 
 interface SplitBarProps {
   accounts: Account[];
   split: SplitState;
+  theaterOpen: boolean;
   onFocusPane: (pane: 'primary' | 'secondary') => void;
+  onToggleTheater: () => void;
   onCloseSplit: () => void;
 }
 
 export const SplitBar: React.FC<SplitBarProps> = ({
   accounts,
   split,
+  theaterOpen,
   onFocusPane,
+  onToggleTheater,
   onCloseSplit,
 }) => {
   if (!split.enabled || !split.primaryId || !split.secondaryId) return null;
@@ -64,6 +68,19 @@ export const SplitBar: React.FC<SplitBarProps> = ({
     <div className="mb-2 h-8 p-0.5 rounded-full bg-[var(--wf-well)] border border-[var(--wf-hairline)] flex items-center gap-1 shrink-0">
       {renderPaneBadge(primary, 'primary', '左屏')}
       {renderPaneBadge(secondary, 'secondary', '右屏')}
+      <button
+        type="button"
+        onClick={onToggleTheater}
+        title="开启/关闭双 Muse 互动剧场"
+        className={`wf-press h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium shrink-0 ${
+          theaterOpen
+            ? 'bg-[var(--wf-accent)] text-[var(--wf-page)]'
+            : 'bg-[var(--wf-page)] text-[var(--wf-accent)] border border-[var(--wf-hairline)] hover:bg-[var(--wf-accent-soft)]'
+        }`}
+      >
+        <Sparkles className="w-3 h-3" />
+        <span>互动剧场</span>
+      </button>
       <button
         type="button"
         onClick={onCloseSplit}

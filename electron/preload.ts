@@ -53,9 +53,17 @@ const api: MuseDeskAPI = {
     ipcRenderer.invoke('tab:close', accountId, tabId),
 
   toggleAlwaysOnTop: () => ipcRenderer.invoke('window:toggle-always-on-top'),
+  toggleMiniMode: () => ipcRenderer.invoke('window:toggle-mini'),
   popOutAccount: (accountId: string) => ipcRenderer.invoke('account:popout', accountId),
   setAccountCooldown: (accountId: string, minutes: number | null, label?: string) =>
     ipcRenderer.invoke('account:set-cooldown', accountId, minutes, label),
+
+  theaterExtractLastReply: (accountId: string) =>
+    ipcRenderer.invoke('theater:extract-reply', accountId),
+  theaterSendText: (accountId: string, text: string, autoSend: boolean) =>
+    ipcRenderer.invoke('theater:send-text', accountId, text, autoSend),
+  theaterNewSideChat: (accountId: string) =>
+    ipcRenderer.invoke('theater:new-side-chat', accountId),
 
   testProxy: (proxyUrl: string) => ipcRenderer.invoke('proxy:test', proxyUrl),
 
