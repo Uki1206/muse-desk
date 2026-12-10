@@ -55,6 +55,7 @@ export const TheaterBar: React.FC<TheaterBarProps> = ({
   const [topic, setTopic] = useState('');
   const [noMemoryGuard, setNoMemoryGuard] = useState(true);
   const [rounds, setRounds] = useState(3);
+  const [busy, setBusy] = useState(false);
   const [autoRunning, setAutoRunning] = useState(false);
   const [statusText, setStatusText] = useState('建议先点两侧「旁聊 +」再开场，避免混入主聊天');
   const stopRef = useRef(false);
@@ -77,32 +78,48 @@ export const TheaterBar: React.FC<TheaterBarProps> = ({
   const preset = MODE_PRESETS.find((m) => m.id === mode) ?? MODE_PRESETS[0];
 
   const handleOpenSideChats = async () => {
-    const [ok1, ok2] = await Promise.all([
-      window.museDesk.theaterNewSideChat(primary.id),
-      window.museDesk.theaterNewSideChat(secondary.id),
-    ]);
-    if (ok1 && ok2) {
-      setStatusText('已为两侧尝试开启「旁聊」，若未展开请手动点击左侧「旁聊 +」');
-    } else {
-      setStatusText('请先在两侧页面点开「旁聊 +」，再发送开场话题');
+    if (busy || autoRunning) return;
+    setBusy(true);
+    try {
+      const [ok1, ok2] = await Promise.all([
+        window.museDesk.theaterNewSideChat(primary.id),
+        window.museDesk.theaterNewSideChat(secondary.id),
+      ]);
+      if (ok1 && ok2) {
+        setStatusText('已为两侧开启「旁聊」');
+      } else if (ok1 || ok2) {
+        const okName = ok1 ? primary.name : secondary.name;
+        const failName = ok1 ? secondary.name : primary.name;
+        setStatusText(`仅「${okName}」开启成功，「${failName}」请手动点击「≡ → 旁聊 +」`);
+      } else {
+        setStatusText('未检测到旁聊入口，请手动点击两侧顶部「≡ → 旁聊 +」');
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleRelayOnce = async (direction: 'left-to-right' | 'right-to-left') => {
-    const from = direction === 'left-to-right' ? primary : secondary;
-    const to = direction === 'left-to-right' ? secondary : primary;
-    const reply = await window.museDesk.theaterExtractLastReply(from.id);
-    if (!reply) {
-      setStatusText(`未能抓取到「${from.name}」的回复，请先等它回复完成`);
-      return;
+    if (busy || autoRunning) return;
+    setBusy(true);
+    try {
+      const from = direction === 'left-to-right' ? primary : secondary;
+      const to = direction === 'left-to-right' ? secondary : primary;
+      const reply = await window.museDesk.theaterExtractLastReply(from.id);
+      if (!reply) {
+        setStatusText(`未能抓取到「${from.name}」的回复，请先等它回复完成`);
+        return;
+      }
+      const payload = `【来自 ${from.name}】：${reply}`;
+      const ok = await window.museDesk.theaterSendText(to.id, payload, true);
+      setStatusText(
+        ok
+          ? `已将「${from.name}」的回复发给「${to.name}」`
+          : `未找到「${to.name}」的输入框`
+      );
+    } finally {
+      setBusy(false);
     }
-    const payload = `【来自 ${from.name}】：${reply}`;
-    const ok = await window.museDesk.theaterSendText(to.id, payload, false);
-    setStatusText(
-      ok
-        ? `已将「${from.name}」的回复填入「${to.name}」输入框，按回车即可发送`
-        : `未找到「${to.name}」的输入框`
-    );
   };
 
   const waitForStableNewReply = async (
@@ -145,14 +162,22 @@ export const TheaterBar: React.FC<TheaterBarProps> = ({
     const opener = `${prefix}${preset.promptPrefix}${rawTopic}`;
 
     if (!autoLoop) {
-      const ok = await window.museDesk.theaterSendText(primary.id, opener, true);
-      setStatusText(
-        ok
-          ? `已向左屏「${primary.name}」开场，回复后可点「传给右屏 →」`
-          : `未找到「${primary.name}」的输入框`
-      );
+      if (busy || autoRunning) return;
+      setBusy(true);
+      try {
+        const ok = await window.museDesk.theaterSendText(primary.id, opener, true);
+        setStatusText(
+          ok
+            ? `已向左屏「${primary.name}」开场，回复后可点「传给右屏 →」`
+            : `未找到「${primary.name}」的输入框`
+        );
+      } finally {
+        setBusy(false);
+      }
       return;
     }
+
+    if (busy || autoRunning) return;
 
     stopRef.current = false;
     setAutoRunning(true);
@@ -242,10 +267,10 @@ export const TheaterBar: React.FC<TheaterBarProps> = ({
           </label>
           <button
             type="button"
-            disabled={autoRunning}
+            disabled={busy || autoRunning}
             onClick={() => void handleOpenSideChats()}
             title="尝试自动点击两侧的「旁聊 +」开启独立旁聊"
-            className="wf-press h-6.5 px-2.5 rounded-full text-[11px] font-medium bg-[var(--wf-well)] hover:bg-[var(--wf-well-hover)] text-[var(--wf-ink)] inline-flex items-center gap-1"
+            className="wf-press h-6.5 px-2.5 rounded-full text-[11px] font-medium bg-[var(--wf-well)] hover:bg-[var(--wf-well-hover)] text-[var(--wf-ink)] inline-flex items-center gap-1 disabled:opacity-40"
           >
             <MessageSquarePlus className="w-3 h-3 text-[var(--wf-accent)]" />
             开启旁聊
@@ -278,7 +303,7 @@ export const TheaterBar: React.FC<TheaterBarProps> = ({
 
         <button
           type="button"
-          disabled={autoRunning || !topic.trim()}
+          disabled={busy || autoRunning || !topic.trim()}
           onClick={() => void handleStartOpening(false)}
           className="wf-press h-7.5 px-3 rounded-full text-[11.5px] font-medium bg-[var(--wf-accent)] text-[var(--wf-page)] hover:bg-[var(--wf-accent-hover)] disabled:opacity-40"
         >
@@ -288,9 +313,9 @@ export const TheaterBar: React.FC<TheaterBarProps> = ({
         <div className="flex items-center gap-1 rounded-full bg-[var(--wf-well)] p-0.5">
           <button
             type="button"
-            disabled={autoRunning}
+            disabled={busy || autoRunning}
             onClick={() => void handleRelayOnce('left-to-right')}
-            title={`抓取「${primary.name}」最后一条回复填入「${secondary.name}」`}
+            title={`抓取「${primary.name}」最后一条回复直接发给「${secondary.name}」`}
             className="wf-press h-6.5 px-2.5 rounded-full text-[11px] font-medium text-[var(--wf-ink)] hover:bg-[var(--wf-page)] inline-flex items-center gap-1 disabled:opacity-40"
           >
             传给右屏
@@ -298,9 +323,9 @@ export const TheaterBar: React.FC<TheaterBarProps> = ({
           </button>
           <button
             type="button"
-            disabled={autoRunning}
+            disabled={busy || autoRunning}
             onClick={() => void handleRelayOnce('right-to-left')}
-            title={`抓取「${secondary.name}」最后一条回复填入「${primary.name}」`}
+            title={`抓取「${secondary.name}」最后一条回复直接发给「${primary.name}」`}
             className="wf-press h-6.5 px-2.5 rounded-full text-[11px] font-medium text-[var(--wf-ink)] hover:bg-[var(--wf-page)] inline-flex items-center gap-1 disabled:opacity-40"
           >
             <ArrowLeft className="w-3 h-3 text-[#C8641E]" />
@@ -336,7 +361,7 @@ export const TheaterBar: React.FC<TheaterBarProps> = ({
           ) : (
             <button
               type="button"
-              disabled={!topic.trim()}
+              disabled={busy || !topic.trim()}
               onClick={() => void handleStartOpening(true)}
               className="wf-press h-7.5 px-3 rounded-full text-[11.5px] font-medium bg-[var(--wf-well)] hover:bg-[var(--wf-well-hover)] text-[var(--wf-ink)] inline-flex items-center gap-1 disabled:opacity-40"
             >
