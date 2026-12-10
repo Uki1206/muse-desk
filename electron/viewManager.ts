@@ -60,7 +60,12 @@ function isLoginPageUrl(url: string): boolean {
 }
 
 function isPlaceholderAccountName(name: string): boolean {
-  return /^(Muse\s+\d+|主力号|备用号|新\s*Muse\s*账号)$/i.test(name.trim());
+  const t = name.trim();
+  return (
+    /^(Muse\s+\d+|主力号|备用号|新\s*Muse\s*账号)$/i.test(t) ||
+    /^Muse[，,\-\s]/i.test(t) ||
+    /助你办妥/i.test(t)
+  );
 }
 
 export class ViewManager {
@@ -79,6 +84,7 @@ export class ViewManager {
   private hibernateTimer: NodeJS.Timeout | null = null;
   private metricsTimer: NodeJS.Timeout | null = null;
   private cooldownTimer: NodeJS.Timeout | null = null;
+  private profilePollTimer: NodeJS.Timeout | null = null;
   private onStateChanged?: () => void;
   private getWindowFlags: () => {
     isAlwaysOnTop: boolean;
@@ -108,6 +114,7 @@ export class ViewManager {
     this.hibernateTimer = setInterval(() => this.runAutoHibernate(), 60_000);
     this.metricsTimer = setInterval(() => this.refreshMemoryMetrics(), 5_000);
     this.cooldownTimer = setInterval(() => this.checkCooldowns(), 15_000);
+    this.profilePollTimer = setInterval(() => this.pollPendingProfileSyncs(), 8_000);
     nativeTheme.on('updated', () => this.emitSnapshot());
   }
 
@@ -566,6 +573,18 @@ export class ViewManager {
     this.profileSyncTimers.set(accountId, [t1, t2]);
   }
 
+  private pollPendingProfileSyncs(): void {
+    if (this.mainWindow.isDestroyed()) return;
+    for (const acct of this.store.getAccounts()) {
+      const needsName = !acct.customName && isPlaceholderAccountName(acct.name);
+      const needsAvatar = !acct.customAvatar && !acct.avatarUrl;
+      if (!needsName && !needsAvatar) continue;
+      const tab = this.getActiveTab(acct.id);
+      if (!tab || tab.loading || tab.view.webContents.isDestroyed()) continue;
+      void this.syncAccountProfile(acct.id, false);
+    }
+  }
+
   public async syncAccountProfile(
     accountId: string,
     force = false
@@ -592,7 +611,11 @@ export class ViewManager {
       if (force) patch.customName = false;
     }
 
-    if (profile.avatarUrl && (force || !account.customAvatar)) {
+    if (
+      profile.avatarUrl &&
+      (force || !account.customAvatar) &&
+      profile.avatarUrl !== account.avatarUrl
+    ) {
       patch.avatarUrl = profile.avatarUrl;
       if (force) patch.customAvatar = false;
     }
@@ -1321,9 +1344,11 @@ export class ViewManager {
     if (this.hibernateTimer) clearInterval(this.hibernateTimer);
     if (this.metricsTimer) clearInterval(this.metricsTimer);
     if (this.cooldownTimer) clearInterval(this.cooldownTimer);
+    if (this.profilePollTimer) clearInterval(this.profilePollTimer);
     this.hibernateTimer = null;
     this.metricsTimer = null;
     this.cooldownTimer = null;
+    this.profilePollTimer = null;
     for (const t of this.prewarmTimers) clearTimeout(t);
     this.prewarmTimers = [];
     for (const id of Array.from(this.profileSyncTimers.keys())) {
