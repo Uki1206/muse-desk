@@ -35,7 +35,7 @@
 > 分屏模式下开启「互动剧场」，自动进入 Muse 原生「旁聊」并附带防记忆污染声明，支持单步转述与多轮自动接龙辩论；切换焦点账号时，主题强调色会随 Muse 头像主色调平滑切换。
 
 <div align="center">
-  <img src="docs/images/dual-theater.jpg" alt="Dual-Muse Interactive Theater" width="880" />
+  <img src="docs/images/dual-theater.png" alt="Dual-Muse Interactive Theater" width="880" />
 </div>
 
 <br />
@@ -52,7 +52,7 @@
       <strong>技能 &amp; MCP 共享中心（真毛玻璃弹窗）</strong><br />
       <sub>盘点已装自定义 Skill 与远程 / 本地 VM MCP，一键全量同步给其他账号</sub>
       <br /><br />
-      <img src="docs/images/skills-mcp-hub.jpg" alt="Shared Skills & MCP Hub" />
+      <img src="docs/images/skills-mcp-hub.png" alt="Shared Skills & MCP Hub" />
     </td>
   </tr>
 </table>

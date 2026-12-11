@@ -35,7 +35,7 @@ Grab the latest Windows release directly from [GitHub Releases](https://github.c
 > Launch interactive debates, critiques, or story relays inside Split Screen using Muse's native side chats (with an optional anti-memory-pollution opener disclaimer), supporting 1-click relay and multi-round auto-relay while adapting app accent hues to the focused Muse's portrait.
 
 <div align="center">
-  <img src="docs/images/dual-theater.jpg" alt="Dual-Muse Interactive Theater" width="880" />
+  <img src="docs/images/dual-theater.png" alt="Dual-Muse Interactive Theater" width="880" />
 </div>
 
 <br />
@@ -52,7 +52,7 @@ Grab the latest Windows release directly from [GitHub Releases](https://github.c
       <strong>Shared Skills &amp; MCP Hub</strong><br />
       <sub>Audit custom Skills and remote/stdio MCPs and batch-sync to other accounts in one click</sub>
       <br /><br />
-      <img src="docs/images/skills-mcp-hub.jpg" alt="Shared Skills & MCP Hub" />
+      <img src="docs/images/skills-mcp-hub.png" alt="Shared Skills & MCP Hub" />
     </td>
   </tr>
 </table>
