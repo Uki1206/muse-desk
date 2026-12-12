@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/Uki1206/muse-desk/releases/latest"><img src="https://img.shields.io/github/v/release/Uki1206/muse-desk?style=flat-square&color=2E5242&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-A34E2E?style=flat-square" alt="Windows" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%26%20macOS-A34E2E?style=flat-square" alt="Windows and macOS" />
   <img src="https://img.shields.io/badge/Built%20with-Electron%20%2B%20React-3B5998?style=flat-square" alt="Electron + React" />
   <img src="https://img.shields.io/github/license/Uki1206/muse-desk?style=flat-square&color=6E7065" alt="MIT License" />
 </p>
@@ -25,8 +25,15 @@
 
 前往 [GitHub Releases](https://github.com/Uki1206/muse-desk/releases/latest) 直接下载最新版本：
 
-- **安装版**：`MuseDesk-Setup-x.x.x.exe`（标准 Windows 安装向导，支持自定义安装路径与桌面快捷方式；后续支持应用内静默更新）
-- **便携版**：`MuseDesk-Portable-x.x.x.exe`（免安装，双击即可运行）
+- **Windows 安装版**：`MuseDesk-Setup-x.x.x.exe`（标准 Windows 安装向导，支持自定义安装路径与桌面快捷方式；后续支持应用内静默更新）
+- **Windows 便携版**：`MuseDesk-Portable-x.x.x.exe`（免安装，双击即可运行）
+- **macOS (Apple Silicon M 芯片)**：`MuseDesk-x.x.x-mac-arm64.dmg`（或 `.zip`）
+- **macOS (Intel 芯片)**：`MuseDesk-x.x.x-mac-x64.dmg`（或 `.zip`）
+
+> macOS 首次打开提示「已损坏 / 无法验证开发者」时，因为未购买 Apple 开发者公证证书，可在终端执行一次放行命令即可正常打开：
+> ```bash
+> xattr -cr /Applications/MuseDesk.app
+> ```
 
 ## 界面预览
 

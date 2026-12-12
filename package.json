@@ -1,6 +1,6 @@
 {
   "name": "muse-desk",
-  "version": "1.5.3",
+  "version": "1.6.0",
   "description": "MuseDesk — Clean multi-account desktop manager for Muse AI",
   "main": "dist-electron/main.js",
   "repository": "https://github.com/Uki1206/muse-desk.git",
@@ -15,6 +15,7 @@
     "build": "npm run build:renderer && npm run build:electron",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --win --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --arm64 --x64 --publish never",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit"
   },
   "dependencies": {
@@ -80,6 +81,28 @@
     },
     "portable": {
       "artifactName": "MuseDesk-Portable-${version}.exe"
+    },
+    "mac": {
+      "icon": "assets/icon.png",
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "artifactName": "MuseDesk-${version}-mac-${arch}.${ext}",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
     }
   }
 }

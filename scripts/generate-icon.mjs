@@ -152,6 +152,6 @@ function renderIcon(size) {
 
 const assetsDir = path.resolve('assets');
 fs.mkdirSync(assetsDir, { recursive: true });
-fs.writeFileSync(path.join(assetsDir, 'icon.png'), renderIcon(256));
+fs.writeFileSync(path.join(assetsDir, 'icon.png'), renderIcon(1024));
 fs.writeFileSync(path.join(assetsDir, 'tray-icon.png'), renderIcon(32));
-console.log('Generated assets/icon.png (256x256) and assets/tray-icon.png (32x32)');
+console.log('Generated assets/icon.png (1024x1024) and assets/tray-icon.png (32x32)');

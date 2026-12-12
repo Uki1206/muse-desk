@@ -1,5 +1,10 @@
 # MuseDesk Changelog
 
+## v1.6.0
+- 新增 **macOS 原生支持（Apple Silicon `arm64` & Intel `x64`）**：提供 `.dmg` 安装镜像与 `.zip` 便携压缩包，自动通过 GitHub Actions 双平台构建发布
+- 适配 macOS 原生界面与交互：`hiddenInset` 红绿灯标题栏、毛玻璃半透明材质 (`Vibrancy`)、原生应用/编辑/窗口菜单（支持 `⌘C/⌘V`、`⌘K/⌘M/⌘1~9` 快捷键与 Dock 点击唤起）
+- `.zip` 完整环境备份与恢复全面支持 macOS（基于系统 `zip` / `unzip`），并升级至 `1024×1024` 高清 Retina 应用图标
+
 ## v1.5.3
 - 修复本地 / stdio 类型的 VM 内置 MCP（如 `chrome-devtools-mcp`、`codebase-memory-mcp`、`lightpanda` 等无远程 URL 的工具）无法单项或一键批量同步的问题
 

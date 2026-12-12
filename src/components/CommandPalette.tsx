@@ -34,6 +34,7 @@ interface CommandPaletteProps {
   hasFocusedAccount: boolean;
   hasPin: boolean;
   isAlwaysOnTop: boolean;
+  platform: 'win32' | 'darwin' | 'linux';
   onClose: () => void;
   onSelectAccount: (id: string) => void;
   onOpenInSplit: (id: string) => void;
@@ -58,6 +59,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   hasFocusedAccount,
   hasPin,
   isAlwaysOnTop,
+  platform,
   onClose,
   onSelectAccount,
   onOpenInSplit,
@@ -84,12 +86,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
   }, [open]);
 
+  const modKey = platform === 'darwin' ? '⌘' : 'Ctrl+';
+
   const items = useMemo<CommandItem[]>(() => {
     const accountItems: CommandItem[] = accounts.map((acct, i) => ({
       id: `switch-${acct.id}`,
       label: `切换到 ${acct.name}`,
       sublabel: acct.note || acct.url,
-      badge: i < 9 ? `Ctrl+${i + 1}` : undefined,
+      badge: i < 9 ? `${modKey}${i + 1}` : undefined,
       colorHex: (EDITORIAL_SWATCHES[acct.color] ?? EDITORIAL_SWATCHES.sage).hex,
       run: () => onSelectAccount(acct.id),
     }));
@@ -111,7 +115,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {
               id: 'action-new-tab',
               label: '为当前账号新建子标签页',
-              badge: 'Ctrl+T',
+              badge: `${modKey}T`,
               icon: <Plus className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
               run: onCreateTab,
             },
@@ -126,14 +130,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'action-add',
         label: '添加新的 Muse 账号',
-        badge: 'Ctrl+N',
+        badge: `${modKey}N`,
         icon: <Plus className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
         run: onAddAccount,
       },
       {
         id: 'action-mini',
         label: '切换桌面迷你伴侣小窗',
-        badge: 'Ctrl+M',
+        badge: `${modKey}M`,
         icon: <Minimize2 className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
         run: onToggleMiniMode,
       },
@@ -160,7 +164,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {
               id: 'action-lock',
               label: '立即锁定应用',
-              badge: 'Ctrl+L',
+              badge: `${modKey}L`,
               icon: <Lock className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
               run: onLockApp,
             },
@@ -181,7 +185,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'action-settings',
         label: '打开 MuseDesk 设置',
-        badge: 'Ctrl+,',
+        badge: `${modKey},`,
         icon: <Settings className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onOpenSettings,
       },
@@ -212,6 +216,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     hasFocusedAccount,
     hasPin,
     isAlwaysOnTop,
+    modKey,
     onCreateTab,
     onToggleAlwaysOnTop,
     onToggleMiniMode,

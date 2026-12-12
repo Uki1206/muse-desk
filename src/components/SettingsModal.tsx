@@ -351,10 +351,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <label className="flex items-center justify-between py-1 cursor-pointer">
               <div>
                 <div className="text-[12.5px] text-[var(--wf-ink)]">
-                  Windows 11 云母半透明材质 (Mica)
+                  窗口半透明材质（Win11 Mica / macOS Vibrancy）
                 </div>
                 <div className="text-[11px] text-[var(--wf-tertiary)]">
-                  让暖纸侧边栏与标题栏柔和透出桌面壁纸色调
+                  让暖纸侧边栏与标题栏柔和透出桌面壁纸色调（重启或切换主题后生效）
                 </div>
               </div>
               <input

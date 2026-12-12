@@ -10,7 +10,7 @@ Run isolated Muse accounts side by side · Real-time avatar &amp; name sync · D
 
 <p>
   <a href="https://github.com/Uki1206/muse-desk/releases/latest"><img src="https://img.shields.io/github/v/release/Uki1206/muse-desk?style=flat-square&color=2E5242&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-A34E2E?style=flat-square" alt="Windows" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%26%20macOS-A34E2E?style=flat-square" alt="Windows and macOS" />
   <img src="https://img.shields.io/badge/Built%20with-Electron%20%2B%20React-3B5998?style=flat-square" alt="Electron + React" />
   <img src="https://img.shields.io/github/license/Uki1206/muse-desk?style=flat-square&color=6E7065" alt="MIT License" />
 </p>
@@ -23,10 +23,17 @@ Run isolated Muse accounts side by side · Real-time avatar &amp; name sync · D
 
 ## Download & Install
 
-Grab the latest Windows release directly from [GitHub Releases](https://github.com/Uki1206/muse-desk/releases/latest):
+Grab the latest release directly from [GitHub Releases](https://github.com/Uki1206/muse-desk/releases/latest):
 
-- **Installer**: `MuseDesk-Setup-x.x.x.exe` (standard NSIS installer with custom install directory & desktop shortcut support; in-app updates install silently afterward)
-- **Portable**: `MuseDesk-Portable-x.x.x.exe` (zero-install standalone executable)
+- **Windows Installer**: `MuseDesk-Setup-x.x.x.exe` (standard NSIS installer with custom install directory & desktop shortcut support; in-app updates install silently afterward)
+- **Windows Portable**: `MuseDesk-Portable-x.x.x.exe` (zero-install standalone executable)
+- **macOS (Apple Silicon M-series)**: `MuseDesk-x.x.x-mac-arm64.dmg` (or `.zip`)
+- **macOS (Intel)**: `MuseDesk-x.x.x-mac-x64.dmg` (or `.zip`)
+
+> **macOS Gatekeeper Note**: Builds are currently unsigned (no Apple Developer ID certificate). If macOS warns that the app cannot be opened or is damaged, run once in Terminal after moving `MuseDesk.app` to `/Applications`:
+> ```bash
+> xattr -cr /Applications/MuseDesk.app
+> ```
 
 ## Screenshots
 

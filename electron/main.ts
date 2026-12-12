@@ -1,5 +1,6 @@
 import {
   BrowserWindow,
+  Menu,
   Tray,
   app,
   globalShortcut,
@@ -104,6 +105,24 @@ function lockMainApp(): void {
 }
 
 function applyMicaToWindow(win: BrowserWindow, enable: boolean): boolean {
+  if (process.platform === 'darwin') {
+    try {
+      if (enable) {
+        win.setBackgroundColor('#00000000');
+        win.setVibrancy('under-window');
+        return true;
+      }
+      win.setVibrancy(null);
+      const settings = store.getSettings();
+      const isDark =
+        settings.theme === 'dark' ||
+        (settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
+      win.setBackgroundColor(isDark ? '#150E07' : '#F5EFE1');
+      return false;
+    } catch {
+      return false;
+    }
+  }
   if (process.platform !== 'win32') return false;
   try {
     if (enable) {
@@ -121,6 +140,49 @@ function applyMicaToWindow(win: BrowserWindow, enable: boolean): boolean {
   } catch {
     return false;
   }
+}
+
+function installMacApplicationMenu(): void {
+  if (process.platform !== 'darwin') return;
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: 'MuseDesk',
+      submenu: [
+        { role: 'about', label: '关于 MuseDesk' },
+        { type: 'separator' },
+        { role: 'hide', label: '隐藏 MuseDesk' },
+        { role: 'hideOthers', label: '隐藏其他' },
+        { role: 'unhide', label: '全部显示' },
+        { type: 'separator' },
+        { role: 'quit', label: '退出 MuseDesk' },
+      ],
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '复制' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'selectAll', label: '全选' },
+      ],
+    },
+    {
+      label: '窗口',
+      submenu: [
+        {
+          label: '最小化',
+          click: () => {
+            mainWindow?.minimize();
+          },
+        },
+        { role: 'front', label: '前置全部窗口' },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function updateTray(): void {
@@ -157,6 +219,7 @@ function createWindow(): void {
   const iconPath = resolveAssetPath('icon.png');
   const appIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined;
 
+  const isMac = process.platform === 'darwin';
   mainWindow = new BrowserWindow({
     width: savedBounds.width || 1320,
     height: savedBounds.height || 840,
@@ -164,7 +227,16 @@ function createWindow(): void {
     y: savedBounds.y,
     minWidth: 960,
     minHeight: 620,
-    frame: false,
+    ...(isMac
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 14, y: 15 },
+          vibrancy: settings.enableMica ? ('under-window' as const) : undefined,
+          visualEffectState: 'active' as const,
+        }
+      : {
+          frame: false,
+        }),
     show: false,
     icon: appIcon,
     backgroundColor: isDark ? '#150E07' : '#F5EFE1',
@@ -250,9 +322,12 @@ function createWindow(): void {
 
   // Tray icon
   const trayPath = resolveAssetPath('tray-icon.png');
-  const trayImg = fs.existsSync(trayPath)
+  let trayImg = fs.existsSync(trayPath)
     ? nativeImage.createFromPath(trayPath)
     : appIcon ?? nativeImage.createEmpty();
+  if (process.platform === 'darwin' && !trayImg.isEmpty()) {
+    trayImg = trayImg.resize({ width: 18, height: 18 });
+  }
   tray = new Tray(trayImg);
   tray.setToolTip('MuseDesk — Muse AI 多账号工作台');
   tray.on('click', () => {
@@ -579,8 +654,19 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
+    installMacApplicationMenu();
     registerIpcHandlers();
     createWindow();
+  });
+
+  app.on('activate', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    } else {
+      createWindow();
+    }
   });
 
   app.on('before-quit', () => {

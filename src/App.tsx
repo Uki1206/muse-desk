@@ -42,7 +42,7 @@ export const App: React.FC = () => {
   const [backdropImage, setBackdropImage] = useState<string | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
-    currentVersion: '1.5.3',
+    currentVersion: '1.6.0',
     canAutoInstall: false,
   });
 
@@ -405,6 +405,7 @@ export const App: React.FC = () => {
         isMaximized={snapshot.isMaximized}
         isAlwaysOnTop={snapshot.isAlwaysOnTop}
         isMiniMode={snapshot.isMiniMode}
+        platform={snapshot.platform}
         hasPin={Boolean(snapshot.settings.pinHash)}
         totalTaskCount={totalTaskCount}
         extensionsCount={snapshot.extensions?.length ?? 0}
@@ -578,6 +579,7 @@ export const App: React.FC = () => {
         hasFocusedAccount={Boolean(focusedAccount)}
         hasPin={Boolean(snapshot.settings.pinHash)}
         isAlwaysOnTop={snapshot.isAlwaysOnTop}
+        platform={snapshot.platform}
         onClose={() => setCommandPaletteOpen(false)}
         onSelectAccount={(id) => void window.museDesk.activateAccount(id)}
         onOpenInSplit={(id) => void window.museDesk.setSplitEnabled(true, id)}

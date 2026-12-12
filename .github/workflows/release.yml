@@ -1,4 +1,4 @@
-name: Release Windows Installer
+name: Release Windows & macOS
 
 on:
   push:
@@ -35,7 +35,7 @@ jobs:
       - name: Package Windows installers
         run: npx electron-builder --win --publish never
 
-      - name: Upload build artifacts
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
           name: musedesk-windows
@@ -45,31 +45,82 @@ jobs:
             release/latest.yml
             release/*.blockmap
 
+  build-macos:
+    name: Build macOS (Apple Silicon & Intel)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build renderer and Electron main
+        run: npm run build
+
+      - name: Package macOS installers
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npx electron-builder --mac --arm64 --x64 --publish never
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: musedesk-macos
+          path: |
+            release/MuseDesk-*-mac-*.dmg
+            release/MuseDesk-*-mac-*.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
       - name: Extract Release Notes
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
+        shell: bash
         run: |
-          $tag = "${{ github.ref_name }}"
-          $notes = "MuseDesk $tag"
-          if (Test-Path "CHANGELOG.md") {
-            $raw = Get-Content "CHANGELOG.md" -Raw -Encoding UTF8
-            $escaped = [regex]::Escape($tag)
-            $m = [regex]::Match($raw, "(?ms)^##\s+$escaped\s*\r?\n(.*?)(?=^##\s+|\z)")
-            if ($m.Success -and $m.Groups[1].Value.Trim()) {
-              $notes = $m.Groups[1].Value.Trim()
+          node -e '
+          const fs = require("fs");
+          const tag = process.env.TAG_NAME || "";
+          let notes = "MuseDesk " + tag;
+          if (fs.existsSync("CHANGELOG.md") && tag) {
+            const raw = fs.readFileSync("CHANGELOG.md", "utf8");
+            const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp("^##\\s+" + escaped + "\\s*\\r?\\n([\\s\\S]*?)(?=^##\\s+|$(?![\\r\\n]))", "m");
+            const m = raw.match(re);
+            if (m && m[1] && m[1].trim()) {
+              notes = m[1].trim();
             }
           }
-          Set-Content -Path "release-notes.md" -Value $notes -Encoding UTF8
+          fs.writeFileSync("release-notes.md", notes + "\n", "utf8");
+          '
+        env:
+          TAG_NAME: ${{ github.ref_name }}
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            release/MuseDesk-Setup-*.exe
-            release/MuseDesk-Portable-*.exe
-            release/latest.yml
-            release/*.blockmap
+          files: release-assets/*
           body_path: release-notes.md
           generate_release_notes: true
           draft: false

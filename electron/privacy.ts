@@ -94,10 +94,16 @@ export async function backupEnvironment(
       fs.unlinkSync(saveRes.filePath);
     }
 
-    const psCmd = `Compress-Archive -Path '${escapePsLiteral(tempRoot)}\\*' -DestinationPath '${escapePsLiteral(saveRes.filePath)}' -Force`;
-    await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psCmd], {
-      windowsHide: true,
-    });
+    if (process.platform === 'win32') {
+      const psCmd = `Compress-Archive -Path '${escapePsLiteral(tempRoot)}\\*' -DestinationPath '${escapePsLiteral(saveRes.filePath)}' -Force`;
+      await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psCmd], {
+        windowsHide: true,
+      });
+    } else {
+      await execFileAsync('zip', ['-r', '-q', saveRes.filePath, '.'], {
+        cwd: tempRoot,
+      });
+    }
 
     return { ok: true, path: saveRes.filePath };
   } catch (err) {
@@ -127,10 +133,14 @@ export async function restoreEnvironment(
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'musedesk-restore-'));
 
   try {
-    const psCmd = `Expand-Archive -Path '${escapePsLiteral(zipPath)}' -DestinationPath '${escapePsLiteral(tempRoot)}' -Force`;
-    await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psCmd], {
-      windowsHide: true,
-    });
+    if (process.platform === 'win32') {
+      const psCmd = `Expand-Archive -Path '${escapePsLiteral(zipPath)}' -DestinationPath '${escapePsLiteral(tempRoot)}' -Force`;
+      await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psCmd], {
+        windowsHide: true,
+      });
+    } else {
+      await execFileAsync('unzip', ['-o', '-q', zipPath, '-d', tempRoot]);
+    }
 
     const cfgExtracted = path.join(tempRoot, 'musedesk-config.json');
     if (!fs.existsSync(cfgExtracted)) {

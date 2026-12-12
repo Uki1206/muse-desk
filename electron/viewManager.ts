@@ -1511,6 +1511,12 @@ export class ViewManager {
       isLocked: flags.isLocked,
       micaActive: flags.micaActive,
       isMiniMode: flags.isMiniMode,
+      platform:
+        process.platform === 'darwin'
+          ? 'darwin'
+          : process.platform === 'linux'
+            ? 'linux'
+            : 'win32',
       appVersion: app.getVersion(),
     };
   }

@@ -36,6 +36,7 @@ interface TitleBarProps {
   isMaximized: boolean;
   isAlwaysOnTop: boolean;
   isMiniMode: boolean;
+  platform: 'win32' | 'darwin' | 'linux';
   hasPin: boolean;
   totalTaskCount: number;
   extensionsCount: number;
@@ -75,6 +76,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   isMaximized,
   isAlwaysOnTop,
   isMiniMode,
+  platform,
   hasPin,
   totalTaskCount,
   extensionsCount,
@@ -113,6 +115,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     : null;
   const zoomPct = Math.round((focusedAccount?.zoomFactor ?? 1) * 100);
   const isLoading = focusedRuntime?.status === 'loading';
+  const isMac = platform === 'darwin';
+  const modKey = isMac ? '⌘' : 'Ctrl+';
 
   const startEditingUrl = () => {
     if (!focusedAccount) return;
@@ -144,7 +148,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
   if (isMiniMode) {
     return (
-      <header className="app-drag h-11 shrink-0 px-2.5 flex items-center justify-between gap-2">
+      <header
+        className={`app-drag h-11 shrink-0 px-2.5 flex items-center justify-between gap-2 ${
+          isMac ? 'pl-[76px]' : ''
+        }`}
+      >
         <div className="app-no-drag flex items-center gap-1 overflow-x-auto">
           {accounts.map((acct) => {
             const active = acct.id === focusedAccount?.id;
@@ -179,35 +187,43 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <button
             type="button"
             onClick={onToggleMiniMode}
-            title="还原主窗口 (Ctrl+M)"
+            title={`还原主窗口 (${modKey}M)`}
             className="wf-press h-7 px-2.5 rounded-full bg-[var(--wf-accent)] text-[var(--wf-page)] hover:bg-[var(--wf-accent-hover)] inline-flex items-center gap-1 text-[11px] font-medium"
           >
             <Maximize2 className="w-3 h-3" />
             <span>还原</span>
           </button>
-          <button
-            type="button"
-            onClick={() => window.museDesk.windowMinimize()}
-            title="最小化"
-            className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)]"
-          >
-            <Minus className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => window.museDesk.windowClose()}
-            title="关闭"
-            className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-white hover:bg-[var(--wf-flag)]"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          {!isMac && (
+            <>
+              <button
+                type="button"
+                onClick={() => window.museDesk.windowMinimize()}
+                title="最小化"
+                className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)]"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => window.museDesk.windowClose()}
+                title="关闭"
+                className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-white hover:bg-[var(--wf-flag)]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
         </div>
       </header>
     );
   }
 
   return (
-    <header className="app-drag h-12 shrink-0 px-3 flex items-center justify-between gap-2">
+    <header
+      className={`app-drag h-12 shrink-0 px-3 flex items-center justify-between gap-2 ${
+        isMac ? 'pl-[76px]' : ''
+      }`}
+    >
       {/* Left compact navigation well */}
       <div className="app-no-drag flex items-center gap-1">
         <button
@@ -244,7 +260,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             type="button"
             disabled={!focusedAccount}
             onClick={() => window.museDesk.reload(focusedAccount?.id, false)}
-            title="刷新当前账号 (Ctrl+R)"
+            title={`刷新当前账号 (${modKey}R)`}
             className="wf-press h-6 w-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-page)] disabled:opacity-30 disabled:pointer-events-none"
           >
             <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -325,10 +341,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                 e.stopPropagation();
                 onOpenCommandPalette();
               }}
-              title="快速命令面板 (Ctrl+K)"
+              title={`快速命令面板 (${modKey}K)`}
               className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium text-[var(--wf-secondary)] bg-[var(--wf-well)] hover:bg-[var(--wf-well-hover)] transition-colors"
             >
-              Ctrl K
+              {isMac ? '⌘K' : 'Ctrl K'}
             </button>
 
             {isLoading && (
@@ -349,7 +365,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <button
             type="button"
             onClick={() => window.museDesk.setZoom('reset', focusedAccount.id)}
-            title="点击重置缩放 (Ctrl+0)"
+            title={`点击重置缩放 (${modKey}0)`}
             className="wf-press h-7 px-2.5 rounded-full text-[11px] font-medium tabular-nums text-[var(--wf-secondary)] bg-[var(--wf-well)] border border-[var(--wf-hairline)] hover:bg-[var(--wf-well-hover)]"
           >
             {zoomPct}%
@@ -374,7 +390,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             type="button"
             disabled={!focusedAccount}
             onClick={onCreateTab}
-            title="当前账号新建子标签页 (Ctrl+T)"
+            title={`当前账号新建子标签页 (${modKey}T)`}
             className="wf-press h-6 w-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-page)] disabled:opacity-30"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -384,7 +400,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             type="button"
             disabled={!focusedAccount}
             onClick={onToggleFind}
-            title="页内查找 (Ctrl+F)"
+            title={`页内查找 (${modKey}F)`}
             className={`wf-press h-6 w-6 rounded-full flex items-center justify-center disabled:opacity-30 ${
               findOpen
                 ? 'text-[var(--wf-accent)] bg-[var(--wf-page)] shadow-2xs'
@@ -398,7 +414,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             type="button"
             disabled={accounts.length < 2}
             onClick={handleSplitClick}
-            title={split.enabled ? '关闭分屏 (Ctrl+\\)' : '双账号并排分屏 (Ctrl+\\)'}
+            title={split.enabled ? `关闭分屏 (${modKey}\\)` : `双账号并排分屏 (${modKey}\\)`}
             className={`wf-press h-6 px-2 rounded-full flex items-center gap-1 text-[11px] font-medium disabled:opacity-30 ${
               split.enabled
                 ? 'text-[var(--wf-accent)] bg-[var(--wf-page)] shadow-2xs'
@@ -474,7 +490,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <button
             type="button"
             onClick={onToggleMiniMode}
-            title="桌面迷你伴侣小窗 (Ctrl+M)"
+            title={`桌面迷你伴侣小窗 (${modKey}M)`}
             className="wf-press h-6 w-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-accent)] hover:bg-[var(--wf-page)]"
           >
             <Minimize2 className="w-3.5 h-3.5" />
@@ -484,7 +500,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             <button
               type="button"
               onClick={onLockApp}
-              title="立即锁定 MuseDesk (Ctrl+L)"
+              title={`立即锁定 MuseDesk (${modKey}L)`}
               className="wf-press h-6 w-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-page)]"
             >
               <Lock className="w-3.5 h-3.5" />
@@ -507,34 +523,38 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           )}
         </div>
 
-        <div className="w-px h-3.5 bg-[var(--wf-hairline)] mx-0.5" />
+        {!isMac && (
+          <>
+            <div className="w-px h-3.5 bg-[var(--wf-hairline)] mx-0.5" />
 
-        <button
-          type="button"
-          onClick={() => window.museDesk.windowMinimize()}
-          title="最小化"
-          className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)] transition-colors"
-        >
-          <Minus className="w-3.5 h-3.5" />
-        </button>
+            <button
+              type="button"
+              onClick={() => window.museDesk.windowMinimize()}
+              title="最小化"
+              className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)] transition-colors"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
 
-        <button
-          type="button"
-          onClick={() => window.museDesk.windowToggleMaximize()}
-          title={isMaximized ? '还原' : '最大化'}
-          className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)] transition-colors"
-        >
-          {isMaximized ? <Copy className="w-3 h-3" /> : <Square className="w-3 h-3" />}
-        </button>
+            <button
+              type="button"
+              onClick={() => window.museDesk.windowToggleMaximize()}
+              title={isMaximized ? '还原' : '最大化'}
+              className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)] transition-colors"
+            >
+              {isMaximized ? <Copy className="w-3 h-3" /> : <Square className="w-3 h-3" />}
+            </button>
 
-        <button
-          type="button"
-          onClick={() => window.museDesk.windowClose()}
-          title="关闭"
-          className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-white hover:bg-[var(--wf-flag)] transition-colors"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+            <button
+              type="button"
+              onClick={() => window.museDesk.windowClose()}
+              title="关闭"
+              className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-white hover:bg-[var(--wf-flag)] transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </>
+        )}
       </div>
     </header>
   );

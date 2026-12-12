@@ -146,6 +146,7 @@ export interface AppSnapshot {
   isLocked: boolean;
   micaActive: boolean;
   isMiniMode: boolean;
+  platform: 'win32' | 'darwin' | 'linux';
   appVersion: string;
 }
 

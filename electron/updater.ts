@@ -64,7 +64,10 @@ export class UpdateService {
     this.mainWindow = mainWindow;
     this.onBeforeInstall = onBeforeInstall;
 
-    const canAutoInstall = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR;
+    const canAutoInstall =
+      app.isPackaged &&
+      process.platform === 'win32' &&
+      !process.env.PORTABLE_EXECUTABLE_DIR;
     this.state = {
       status: 'idle',
       currentVersion: app.getVersion(),
