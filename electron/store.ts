@@ -24,6 +24,7 @@ export interface PersistedConfig {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
+  language: 'system',
   sidebarCollapsed: false,
   defaultUrl: 'https://muse.ai',
   globalProxyUrl: '',

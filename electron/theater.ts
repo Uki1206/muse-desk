@@ -19,7 +19,13 @@ function buildExtractLastReplyScript(maxLength: number): string {
     const isFilteredBubbleText = (text) => {
       if (!text || text.length < 1) return true;
       if (SKIP_RE.test(CLEAN(text))) return true;
-      if (text.startsWith('[以下为双 Muse 趣味互动剧场') || text.startsWith('【来自 ')) return true;
+      if (
+        text.startsWith('[以下为双 Muse 趣味互动剧场') ||
+        text.startsWith('【来自 ') ||
+        text.startsWith('[Dual-Muse Theater') ||
+        text.startsWith('[From ')
+      )
+        return true;
       if (text.includes('我换新形象啦') && text.includes('分享我的新形象')) return true;
       return false;
     };

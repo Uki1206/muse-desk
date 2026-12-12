@@ -14,6 +14,7 @@ import { ExtensionsModal } from './components/ExtensionsModal';
 import { TheaterBar } from './components/TheaterBar';
 import { TitleBar } from './components/TitleBar';
 import { ACCENT_PALETTES } from './constants';
+import { I18nProvider } from './i18n';
 import type {
   AcceleratorCommand,
   Account,
@@ -42,7 +43,7 @@ export const App: React.FC = () => {
   const [backdropImage, setBackdropImage] = useState<string | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
-    currentVersion: '1.5.4',
+    currentVersion: '1.5.5',
     canAutoInstall: false,
   });
 
@@ -57,12 +58,13 @@ export const App: React.FC = () => {
     tasksModalOpen ||
     extensionsModalOpen;
 
-  // Apply resolved theme and Mica attributes to root element
+  // Apply resolved theme, language, and Mica attributes to root element
   useEffect(() => {
     if (!snapshot) return;
     document.documentElement.setAttribute('data-theme', snapshot.resolvedTheme);
     document.documentElement.setAttribute('data-mica', snapshot.micaActive ? 'true' : 'false');
-  }, [snapshot?.resolvedTheme, snapshot?.micaActive]);
+    document.documentElement.lang = snapshot.resolvedLanguage;
+  }, [snapshot?.resolvedTheme, snapshot?.micaActive, snapshot?.resolvedLanguage]);
 
   // Toggle native WebContentsView visibility when any modal overlay or lock screen is open
   useEffect(() => {
@@ -369,9 +371,12 @@ export const App: React.FC = () => {
   ]);
 
   if (!snapshot) {
+    const isEnBoot =
+      typeof navigator !== 'undefined' &&
+      !navigator.language.toLowerCase().startsWith('zh');
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[var(--wf-canvas)] text-[var(--wf-secondary)] text-[13px]">
-        正在准备 MuseDesk…
+        {isEnBoot ? 'Starting MuseDesk…' : '正在准备 MuseDesk…'}
       </div>
     );
   }
@@ -395,7 +400,8 @@ export const App: React.FC = () => {
     window.museDesk.updateSettings(patch);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[var(--wf-canvas)] text-[var(--wf-ink)] overflow-hidden">
+    <I18nProvider lang={snapshot.resolvedLanguage}>
+      <div className="h-screen w-screen flex flex-col bg-[var(--wf-canvas)] text-[var(--wf-ink)] overflow-hidden">
       <TitleBar
         accounts={snapshot.accounts}
         focusedAccount={focusedAccount}
@@ -631,7 +637,8 @@ export const App: React.FC = () => {
         open={snapshot.isLocked}
         onUnlock={(pin) => window.museDesk.unlockApp(pin)}
       />
-    </div>
+      </div>
+    </I18nProvider>
   );
 };
 

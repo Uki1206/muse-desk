@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { AlertCircle, MoonStar, Plus, RefreshCw } from 'lucide-react';
+import { useI18n } from '../i18n';
 import type { Account, AccountRuntimeState, SplitState } from '../types';
 import { DefaultMuseAvatar } from './DefaultMuseAvatar';
 
@@ -28,6 +29,7 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
   onRetry,
   onUpdateSplitRatio,
 }) => {
+  const { tr } = useI18n();
   const draggingRef = useRef(false);
 
   const handleDividerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -87,10 +89,13 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
             WARM FOLIO · MUSE WORKSPACE
           </p>
           <h2 className="font-editorial text-[24px] leading-tight text-[var(--wf-ink)] mb-2">
-            欢迎来到 Muse<em className="italic text-[var(--wf-accent)]">Desk</em>
+            {tr('欢迎来到 ', 'Welcome to ')}Muse<em className="italic text-[var(--wf-accent)]">Desk</em>
           </h2>
           <p className="text-[13px] leading-relaxed text-[var(--wf-secondary)] mb-5">
-            每个账号拥有完全独立的会话与本地存储空间，登录后会自动同步你的 Muse 形象与名称。
+            {tr(
+              '每个账号拥有完全独立的会话与本地存储空间，登录后会自动同步你的 Muse 形象与名称。',
+              'Each account runs in an isolated session & storage partition, and syncs your profile once signed in.'
+            )}
           </p>
           <button
             type="button"
@@ -98,7 +103,7 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
             className="wf-press inline-flex items-center gap-1.5 h-10 px-5 rounded-full text-[13px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)] shadow-xs"
           >
             <Plus className="w-4 h-4" />
-            添加第一个 Muse
+            {tr('添加第一个 Muse', 'Add First Account')}
           </button>
         </div>
       )}
@@ -109,10 +114,11 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
             <AlertCircle className="w-5 h-5 text-[var(--wf-flag)]" />
           </div>
           <h3 className="font-editorial text-[20px] text-[var(--wf-ink)] mb-1">
-            「{activeAccount.name}」页面未能打开
+            {tr(`「${activeAccount.name}」页面未能打开`, `Could not load "${activeAccount.name}"`)}
           </h3>
           <p className="text-[12px] text-[var(--wf-tertiary)] mb-5 break-all">
-            {activeRuntime?.errorMessage || '请检查网络连接或该账号的代理设置'}
+            {activeRuntime?.errorMessage ||
+              tr('请检查网络连接或该账号的代理设置', 'Please check your network connection or account proxy settings')}
           </p>
           <button
             type="button"
@@ -120,7 +126,7 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
             className="wf-press inline-flex items-center gap-1.5 h-9 px-4 rounded-full text-[12.5px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)]"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            重新加载
+            {tr('重新加载', 'Reload Page')}
           </button>
         </div>
       )}
@@ -150,11 +156,11 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
           <div>
             <p className="font-editorial text-[17px] text-[var(--wf-ink)]">
               {activeRuntime?.status === 'sleeping'
-                ? `正在唤醒「${activeAccount.name}」…`
-                : `正在打开「${activeAccount.name}」…`}
+                ? tr(`正在唤醒「${activeAccount.name}」…`, `Waking up "${activeAccount.name}"…`)
+                : tr(`正在打开「${activeAccount.name}」…`, `Loading "${activeAccount.name}"…`)}
             </p>
             <p className="text-[11.5px] text-[var(--wf-tertiary)] mt-0.5">
-              独立沙盒会话 · {activeAccount.url}
+              {tr('独立沙盒会话', 'Isolated Session')} · {activeAccount.url}
             </p>
           </div>
         </div>
@@ -164,7 +170,7 @@ export const StagePlaceholder: React.FC<StagePlaceholderProps> = ({
       {split.enabled && split.primaryId && split.secondaryId && (
         <div
           onPointerDown={handleDividerPointerDown}
-          title="拖拽调整分屏比例"
+          title={tr('拖拽调整分屏比例', 'Drag to resize split pane')}
           style={{ left: `calc(${split.ratio * 100}% - 4px)` }}
           className="absolute top-0 bottom-0 w-2 cursor-col-resize flex items-center justify-center bg-[var(--wf-canvas)] hover:bg-[var(--wf-accent-soft)] transition-colors z-10"
         >

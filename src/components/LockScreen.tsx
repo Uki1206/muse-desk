@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Lock, ShieldCheck } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 interface LockScreenProps {
   open: boolean;
@@ -7,6 +8,7 @@ interface LockScreenProps {
 }
 
 export const LockScreen: React.FC<LockScreenProps> = ({ open, onUnlock }) => {
+  const { tr } = useI18n();
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -38,10 +40,13 @@ export const LockScreen: React.FC<LockScreenProps> = ({ open, onUnlock }) => {
           <Lock className="w-5 h-5 text-[var(--wf-page)]" />
         </div>
         <h2 className="font-editorial text-[20px] text-[var(--wf-ink)]">
-          Muse<em className="italic text-[var(--wf-accent)]">Desk</em> 已锁定
+          Muse<em className="italic text-[var(--wf-accent)]">Desk</em> {tr('已锁定', 'Locked')}
         </h2>
         <p className="text-[12px] text-[var(--wf-secondary)] mt-1 mb-5">
-          输入隐私锁 PIN 码以恢复你的 Muse 多账号工作台
+          {tr(
+            '输入隐私锁 PIN 码以恢复你的 Muse 多账号工作台',
+            'Enter your privacy PIN to unlock your MuseDesk workspace'
+          )}
         </p>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
@@ -53,7 +58,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ open, onUnlock }) => {
               setPin(e.target.value);
               if (error) setError(false);
             }}
-            placeholder="输入 PIN 密码…"
+            placeholder={tr('输入 PIN 密码…', 'Enter PIN…')}
             className={`w-full h-10 px-4 rounded-full bg-[var(--wf-well)] border text-center text-[14px] tracking-widest text-[var(--wf-ink)] outline-none select-text transition-colors ${
               error
                 ? 'border-[var(--wf-flag)]'
@@ -62,7 +67,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({ open, onUnlock }) => {
           />
 
           {error && (
-            <p className="text-[11.5px] text-[var(--wf-flag)]">PIN 码不正确，请重试</p>
+            <p className="text-[11.5px] text-[var(--wf-flag)]">
+              {tr('PIN 码不正确，请重试', 'Incorrect PIN, please try again')}
+            </p>
           )}
 
           <button
@@ -71,7 +78,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ open, onUnlock }) => {
             className="wf-press w-full h-10 rounded-full text-[13px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)] disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
           >
             <ShieldCheck className="w-4 h-4" />
-            {checking ? '验证中…' : '解锁进入'}
+            {checking ? tr('验证中…', 'Verifying…') : tr('解锁进入', 'Unlock')}
           </button>
         </form>
       </div>

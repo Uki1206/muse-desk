@@ -83,6 +83,7 @@
 - **桌面迷你伴侣小窗 (`Ctrl+M`)**：一键折叠为 `420×680` 置顶伴侣小窗并隐藏侧边栏，顶部极简头像胶囊一键切换 Muse 账号。
 - **多号预定任务聚合看板**：汇总各个 Muse 账号右侧面板中的「预定任务」，在标题栏「日程」一目了然查看所有待办日程。
 - **技能 & MCP 共享中心**：支持盘点并收录各账号的自定义 Skill（`SKILL.md`）与远程 / 本地 stdio MCP，跨账号一键全量同步复用。
+- **中英双语界面 (i18n)**：原生支持 `简体中文` 与 `English` 双语界面，默认自动跟随系统语言，并可在「设置 → 外观与语言」中随时实时切换。
 - **实用效率工具**：
   - `Ctrl+1~9` 直达对应账号、`Ctrl+Tab` 轮换账号
   - `Ctrl+T` 账号内多子标签页、`Ctrl+W` 关闭子标签页
@@ -115,7 +116,7 @@ npm run dist
 
 ```bash
 git add .
-git commit -m "chore: release v1.5.3"
-git tag v1.5.3
+git commit -m "chore: release v1.5.5"
+git tag v1.5.5
 git push origin main --tags
 ```

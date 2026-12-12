@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 interface FindBarProps {
   open: boolean;
@@ -8,6 +9,7 @@ interface FindBarProps {
 }
 
 export const FindBar: React.FC<FindBarProps> = ({ open, matchInfo, onClose }) => {
+  const { tr } = useI18n();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -56,7 +58,7 @@ export const FindBar: React.FC<FindBarProps> = ({ open, matchInfo, onClose }) =>
               onClose();
             }
           }}
-          placeholder="在当前账号页面中查找内容…"
+          placeholder={tr('在当前账号页面中查找内容…', 'Find in current page…')}
           className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--wf-ink)] placeholder:text-[var(--wf-tertiary)] outline-none select-text"
         />
       </div>
@@ -66,13 +68,13 @@ export const FindBar: React.FC<FindBarProps> = ({ open, matchInfo, onClose }) =>
           <span className="text-[11px] tabular-nums text-[var(--wf-secondary)] mr-1.5">
             {matchInfo.matches > 0
               ? `${matchInfo.activeMatchOrdinal} / ${matchInfo.matches}`
-              : '0 匹配'}
+              : tr('0 匹配', '0 matches')}
           </span>
         )}
         <button
           type="button"
           onClick={() => triggerFind(false, true)}
-          title="上一个 (Shift+Enter)"
+          title={tr('上一个 (Shift+Enter)', 'Previous (Shift+Enter)')}
           className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:bg-[var(--wf-well)]"
         >
           <ChevronUp className="w-3.5 h-3.5" />
@@ -80,7 +82,7 @@ export const FindBar: React.FC<FindBarProps> = ({ open, matchInfo, onClose }) =>
         <button
           type="button"
           onClick={() => triggerFind(true, true)}
-          title="下一个 (Enter)"
+          title={tr('下一个 (Enter)', 'Next (Enter)')}
           className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:bg-[var(--wf-well)]"
         >
           <ChevronDown className="w-3.5 h-3.5" />
@@ -88,7 +90,7 @@ export const FindBar: React.FC<FindBarProps> = ({ open, matchInfo, onClose }) =>
         <button
           type="button"
           onClick={onClose}
-          title="关闭查找 (Esc)"
+          title={tr('关闭查找 (Esc)', 'Close (Esc)')}
           className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:bg-[var(--wf-well)]"
         >
           <X className="w-3.5 h-3.5" />

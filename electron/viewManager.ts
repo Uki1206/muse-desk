@@ -17,17 +17,19 @@ import type {
   AppSettings,
   AppSnapshot,
   DownloadItem,
+  ResolvedLanguage,
   SharedExtension,
   SharedExtensionDraft,
   StageBounds,
 } from '../src/types';
 import { extractAccentFromDataUrl } from './colorExtract';
 import {
-  AUDIT_EXTENSIONS_PROMPT,
   buildBatchSyncPrompt,
   buildSyncPrompt,
+  getAuditExtensionsPrompt,
   parseAuditReply,
 } from './extensions';
+import { resolveLanguage, tr } from './i18n';
 import { showWebContextMenu } from './menu';
 import { extractAndSyncProfile, isMuseHost } from './profileSync';
 import { ConfigStore } from './store';
@@ -427,7 +429,15 @@ export class ViewManager {
 
     wc.on('context-menu', (_e, params) => {
       if (!this.mainWindow.isDestroyed()) {
-        showWebContextMenu(this.mainWindow, this, account.id, wc, params, true);
+        showWebContextMenu(
+          this.mainWindow,
+          this,
+          account.id,
+          wc,
+          params,
+          true,
+          this.getResolvedLanguage()
+        );
       }
     });
 
@@ -735,32 +745,56 @@ export class ViewManager {
     this.emitSnapshot();
   }
 
+  public getResolvedLanguage(): ResolvedLanguage {
+    return resolveLanguage(this.store.getSettings().language, app.getLocale());
+  }
+
   public async auditAccountExtensions(accountId: string): Promise<boolean> {
     if (!this.getActiveTab(accountId)) {
       await this.activateAccount(accountId);
     }
     const tab = this.getActiveTab(accountId);
     if (!tab || tab.view.webContents.isDestroyed()) return false;
-    return injectTheaterMessage(tab.view.webContents, AUDIT_EXTENSIONS_PROMPT, true);
+    return injectTheaterMessage(
+      tab.view.webContents,
+      getAuditExtensionsPrompt(this.getResolvedLanguage()),
+      true
+    );
   }
 
   public async importExtensionsFromReply(
     accountId: string
   ): Promise<{ ok: boolean; imported: number; error?: string }> {
+    const lang = this.getResolvedLanguage();
+    const t = (zh: string, en: string) => tr(lang, zh, en);
     const tab = this.getActiveTab(accountId);
     if (!tab || tab.view.webContents.isDestroyed()) {
-      return { ok: false, imported: 0, error: '目标账号尚未加载或已休眠' };
+      return {
+        ok: false,
+        imported: 0,
+        error: t('目标账号尚未加载或已休眠', 'Target account is sleeping or not loaded'),
+      };
     }
     const reply = await extractLastAssistantReply(tab.view.webContents, 12000);
     if (!reply) {
-      return { ok: false, imported: 0, error: '未抓取到盘点回复，请确认 Muse 已回复完成' };
+      return {
+        ok: false,
+        imported: 0,
+        error: t(
+          '未抓取到盘点回复，请确认 Muse 已回复完成',
+          'Could not capture audit reply. Wait for the assistant to finish responding.'
+        ),
+      };
     }
     const items = parseAuditReply(reply, accountId);
     if (items.length === 0) {
       return {
         ok: false,
         imported: 0,
-        error: '回复中未解析到有效的 Skill 或 MCP JSON 数据',
+        error: t(
+          '回复中未解析到有效的 Skill 或 MCP JSON 数据',
+          'No valid Skill or MCP JSON entries found in the reply'
+        ),
       };
     }
     const count = this.store.upsertExtensionsFromAudit(accountId, items);
@@ -772,22 +806,30 @@ export class ViewManager {
     extensionId: string,
     targetAccountId: string
   ): Promise<{ ok: boolean; error?: string }> {
+    const lang = this.getResolvedLanguage();
+    const t = (zh: string, en: string) => tr(lang, zh, en);
     const ext = this.store.getExtension(extensionId);
-    if (!ext) return { ok: false, error: '未找到该扩展记录' };
+    if (!ext) return { ok: false, error: t('未找到该扩展记录', 'Extension item not found') };
     if (!this.getActiveTab(targetAccountId)) {
       await this.activateAccount(targetAccountId);
     }
     const tab = this.getActiveTab(targetAccountId);
     if (!tab || tab.view.webContents.isDestroyed()) {
-      return { ok: false, error: '目标账号窗口未就绪' };
+      return { ok: false, error: t('目标账号窗口未就绪', 'Target account window is not ready') };
     }
     const ok = await injectTheaterMessage(
       tab.view.webContents,
-      buildSyncPrompt(ext),
+      buildSyncPrompt(ext, lang),
       true
     );
     if (!ok) {
-      return { ok: false, error: '未找到目标账号输入框，请先切到对话界面' };
+      return {
+        ok: false,
+        error: t(
+          '未找到目标账号输入框，请先切到对话界面',
+          'Chat composer not found in target account. Open a chat view first.'
+        ),
+      };
     }
     this.store.updateExtension(ext.id, {
       installedAccountIds: Array.from(
@@ -802,6 +844,8 @@ export class ViewManager {
     targetAccountId: string,
     kind: 'all' | 'mcp' | 'skill' = 'all'
   ): Promise<{ ok: boolean; count: number; error?: string }> {
+    const lang = this.getResolvedLanguage();
+    const t = (zh: string, en: string) => tr(lang, zh, en);
     const pending = this.store.getExtensions().filter((ext) => {
       if (kind !== 'all' && ext.kind !== kind) return false;
       if (ext.installedAccountIds.includes(targetAccountId)) return false;
@@ -811,7 +855,10 @@ export class ViewManager {
       return {
         ok: false,
         count: 0,
-        error: '该账号已包含当前列表全部项目',
+        error: t(
+          '该账号已包含当前列表全部项目',
+          'This account already has all items in the current filter'
+        ),
       };
     }
 
@@ -820,19 +867,26 @@ export class ViewManager {
     }
     const tab = this.getActiveTab(targetAccountId);
     if (!tab || tab.view.webContents.isDestroyed()) {
-      return { ok: false, count: 0, error: '目标账号窗口未就绪' };
+      return {
+        ok: false,
+        count: 0,
+        error: t('目标账号窗口未就绪', 'Target account window is not ready'),
+      };
     }
 
     const ok = await injectTheaterMessage(
       tab.view.webContents,
-      buildBatchSyncPrompt(pending),
+      buildBatchSyncPrompt(pending, lang),
       true
     );
     if (!ok) {
       return {
         ok: false,
         count: 0,
-        error: '未找到目标账号输入框，请先切到对话界面',
+        error: t(
+          '未找到目标账号输入框，请先切到对话界面',
+          'Chat composer not found in target account. Open a chat view first.'
+        ),
       };
     }
 
@@ -1054,7 +1108,15 @@ export class ViewManager {
 
     wc.on('context-menu', (_e, params) => {
       if (!win.isDestroyed()) {
-        showWebContextMenu(win, this, account.id, wc, params, false);
+        showWebContextMenu(
+          win,
+          this,
+          account.id,
+          wc,
+          params,
+          false,
+          this.getResolvedLanguage()
+        );
       }
     });
 
@@ -1297,9 +1359,14 @@ export class ViewManager {
         updated = true;
 
         if (Notification.isSupported()) {
+          const lang = this.getResolvedLanguage();
           const n = new Notification({
-            title: 'MuseDesk 额度恢复提醒',
-            body: `「${acct.name}」冷却倒计时已结束，点击切换回该账号`,
+            title: tr(lang, 'MuseDesk 额度恢复提醒', 'MuseDesk Cooldown Ended'),
+            body: tr(
+              lang,
+              `「${acct.name}」冷却倒计时已结束，点击切换回该账号`,
+              `Cooldown timer for "${acct.name}" has finished. Click to switch back.`
+            ),
           });
           n.on('click', () => {
             if (!this.mainWindow.isDestroyed()) {
@@ -1606,6 +1673,7 @@ export class ViewManager {
       activeAccountId: all.activeAccountId,
       split: all.split,
       resolvedTheme,
+      resolvedLanguage: this.getResolvedLanguage(),
       isMaximized: !this.mainWindow.isDestroyed() && this.mainWindow.isMaximized(),
       isAlwaysOnTop: flags.isAlwaysOnTop,
       isLocked: flags.isLocked,

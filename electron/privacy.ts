@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import type { ResolvedLanguage } from '../src/types';
+import { tr } from './i18n';
 
 const execFileAsync = promisify(execFile);
 
@@ -64,13 +66,18 @@ function escapePsLiteral(val: string): string {
 }
 
 export async function backupEnvironment(
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  lang: ResolvedLanguage = 'zh-CN'
 ): Promise<{ ok: boolean; path?: string; error?: string }> {
+  const t = (zh: string, en: string) => tr(lang, zh, en);
   const defaultName = `MuseDesk-Env-${new Date().toISOString().slice(0, 10)}.zip`;
   const saveRes = await dialog.showSaveDialog(mainWindow, {
-    title: '导出完整环境备份（含账号配置与登录状态）',
+    title: t(
+      '导出完整环境备份（含账号配置与登录状态）',
+      'Export Full Environment Backup (Config & Sessions)'
+    ),
     defaultPath: path.join(app.getPath('documents'), defaultName),
-    filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }],
+    filters: [{ name: t('ZIP 压缩包', 'ZIP Archive'), extensions: ['zip'] }],
   });
 
   if (saveRes.canceled || !saveRes.filePath) {
@@ -109,7 +116,7 @@ export async function backupEnvironment(
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : '环境备份失败',
+      error: err instanceof Error ? err.message : t('环境备份失败', 'Backup failed'),
     };
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
@@ -117,11 +124,13 @@ export async function backupEnvironment(
 }
 
 export async function restoreEnvironment(
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  lang: ResolvedLanguage = 'zh-CN'
 ): Promise<{ ok: boolean; error?: string }> {
+  const t = (zh: string, en: string) => tr(lang, zh, en);
   const openRes = await dialog.showOpenDialog(mainWindow, {
-    title: '选择 MuseDesk 完整环境备份 (.zip)',
-    filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }],
+    title: t('选择 MuseDesk 完整环境备份 (.zip)', 'Select MuseDesk Environment Backup (.zip)'),
+    filters: [{ name: t('ZIP 压缩包', 'ZIP Archive'), extensions: ['zip'] }],
     properties: ['openFile'],
   });
 
@@ -144,17 +153,29 @@ export async function restoreEnvironment(
 
     const cfgExtracted = path.join(tempRoot, 'musedesk-config.json');
     if (!fs.existsSync(cfgExtracted)) {
-      return { ok: false, error: '无效的备份包：缺少 musedesk-config.json' };
+      return {
+        ok: false,
+        error: t(
+          '无效的备份包：缺少 musedesk-config.json',
+          'Invalid backup archive: missing musedesk-config.json'
+        ),
+      };
     }
 
     const confirm = await dialog.showMessageBox(mainWindow, {
       type: 'warning',
-      buttons: ['取消', '确认恢复并重启'],
+      buttons: [t('取消', 'Cancel'), t('确认恢复并重启', 'Restore & Relaunch')],
       defaultId: 0,
       cancelId: 0,
-      title: '恢复完整环境',
-      message: '确认用该备份覆盖当前的账号配置与登录状态吗？',
-      detail: '恢复完成后 MuseDesk 将自动重启以加载新的会话分区。',
+      title: t('恢复完整环境', 'Restore Full Environment'),
+      message: t(
+        '确认用该备份覆盖当前的账号配置与登录状态吗？',
+        'Replace current account config and login sessions with this backup?'
+      ),
+      detail: t(
+        '恢复完成后 MuseDesk 将自动重启以加载新的会话分区。',
+        'MuseDesk will relaunch automatically to load the restored sessions.'
+      ),
     });
 
     if (confirm.response !== 1) {
@@ -177,7 +198,7 @@ export async function restoreEnvironment(
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : '恢复备份失败',
+      error: err instanceof Error ? err.message : t('恢复备份失败', 'Restore failed'),
     };
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });

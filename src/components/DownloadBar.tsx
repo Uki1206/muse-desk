@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckCircle2, FileDown, FolderOpen, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 import type { Account, DownloadItem } from '../types';
 
 interface DownloadBarProps {
@@ -24,6 +25,7 @@ export const DownloadBar: React.FC<DownloadBarProps> = ({
   onClose,
   onClearCompleted,
 }) => {
+  const { tr } = useI18n();
   if (!open || downloads.length === 0) return null;
 
   const accountNameMap = new Map(accounts.map((a) => [a.id, a.name]));
@@ -32,7 +34,7 @@ export const DownloadBar: React.FC<DownloadBarProps> = ({
     <div className="mt-2 px-3.5 py-2 rounded-[16px] bg-[var(--wf-page)] border border-[var(--wf-hairline)] shadow-xs shrink-0">
       <div className="flex items-center justify-between mb-1.5">
         <span className="text-[11.5px] font-medium text-[var(--wf-secondary)]">
-          最近下载 ({downloads.length})
+          {tr(`最近下载 (${downloads.length})`, `Downloads (${downloads.length})`)}
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -40,7 +42,7 @@ export const DownloadBar: React.FC<DownloadBarProps> = ({
             onClick={onClearCompleted}
             className="text-[11px] text-[var(--wf-tertiary)] hover:text-[var(--wf-ink)] transition-colors"
           >
-            清空已完成
+            {tr('清空已完成', 'Clear Completed')}
           </button>
           <button
             type="button"
@@ -81,7 +83,7 @@ export const DownloadBar: React.FC<DownloadBarProps> = ({
                     ? formatBytes(item.receivedBytes)
                     : item.state === 'progressing'
                       ? `${pct}% · ${formatBytes(item.receivedBytes)}`
-                      : '已中断'}
+                      : tr('已中断', 'Interrupted')}
                 </div>
               </div>
 
@@ -89,7 +91,7 @@ export const DownloadBar: React.FC<DownloadBarProps> = ({
                 <button
                   type="button"
                   onClick={() => window.museDesk.showDownloadInFolder(item.savePath)}
-                  title="在文件夹中显示"
+                  title={tr('在文件夹中显示', 'Show in Folder')}
                   className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-page)] shrink-0"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />

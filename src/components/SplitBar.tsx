@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sparkles, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 import type { Account, SplitState } from '../types';
 import { DefaultMuseAvatar } from './DefaultMuseAvatar';
 
@@ -20,6 +21,7 @@ export const SplitBar: React.FC<SplitBarProps> = ({
   onToggleTheater,
   onCloseSplit,
 }) => {
+  const { tr } = useI18n();
   if (!split.enabled || !split.primaryId || !split.secondaryId) return null;
   const primary = accounts.find((a) => a.id === split.primaryId);
   const secondary = accounts.find((a) => a.id === split.secondaryId);
@@ -66,12 +68,12 @@ export const SplitBar: React.FC<SplitBarProps> = ({
 
   return (
     <div className="mb-2 h-8 p-0.5 rounded-full bg-[var(--wf-well)] border border-[var(--wf-hairline)] flex items-center gap-1 shrink-0">
-      {renderPaneBadge(primary, 'primary', '左屏')}
-      {renderPaneBadge(secondary, 'secondary', '右屏')}
+      {renderPaneBadge(primary, 'primary', tr('左屏', 'Left'))}
+      {renderPaneBadge(secondary, 'secondary', tr('右屏', 'Right'))}
       <button
         type="button"
         onClick={onToggleTheater}
-        title="开启/关闭双 Muse 互动剧场"
+        title={tr('开启/关闭双 Muse 互动剧场', 'Toggle Dual-Muse Interactive Theater')}
         className={`wf-press h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium shrink-0 ${
           theaterOpen
             ? 'bg-[var(--wf-accent)] text-[var(--wf-page)]'
@@ -79,12 +81,12 @@ export const SplitBar: React.FC<SplitBarProps> = ({
         }`}
       >
         <Sparkles className="w-3 h-3" />
-        <span>互动剧场</span>
+        <span>{tr('互动剧场', 'Theater')}</span>
       </button>
       <button
         type="button"
         onClick={onCloseSplit}
-        title="退出分屏 (Ctrl+\)"
+        title={tr('退出分屏 (Ctrl+\\)', 'Exit Split Screen')}
         className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-flag)] hover:bg-[var(--wf-page)] shrink-0 transition-colors"
       >
         <X className="w-3.5 h-3.5" />

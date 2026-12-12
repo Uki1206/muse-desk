@@ -1,6 +1,7 @@
 import { BrowserWindow, app, net, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import type { UpdateState } from '../src/types';
+import type { ResolvedLanguage, UpdateState } from '../src/types';
+import { tr } from './i18n';
 
 const RELEASES_API = 'https://api.github.com/repos/Uki1206/muse-desk/releases/latest';
 const RELEASES_PAGE = 'https://github.com/Uki1206/muse-desk/releases/latest';
@@ -57,12 +58,18 @@ function formatReleaseNotes(raw: unknown): string | undefined {
 export class UpdateService {
   private mainWindow: BrowserWindow;
   private onBeforeInstall: () => void;
+  private getLang: () => ResolvedLanguage;
   private startupTimer: NodeJS.Timeout | null = null;
   private state: UpdateState;
 
-  constructor(mainWindow: BrowserWindow, onBeforeInstall: () => void) {
+  constructor(
+    mainWindow: BrowserWindow,
+    onBeforeInstall: () => void,
+    getLang: () => ResolvedLanguage = () => 'zh-CN'
+  ) {
     this.mainWindow = mainWindow;
     this.onBeforeInstall = onBeforeInstall;
+    this.getLang = getLang;
 
     const canAutoInstall =
       app.isPackaged &&
@@ -172,7 +179,10 @@ export class UpdateService {
         }
         return this.emitState({
           status: 'error',
-          errorMessage: err instanceof Error ? err.message : '检查更新失败',
+          errorMessage:
+            err instanceof Error
+              ? err.message
+              : tr(this.getLang(), '检查更新失败', 'Update check failed'),
           checkedAt: Date.now(),
         });
       }
@@ -220,7 +230,13 @@ export class UpdateService {
       return this.emitState({
         status: 'error',
         errorMessage:
-          err instanceof Error ? err.message : '无法连接 GitHub 检查更新，请检查网络或代理',
+          err instanceof Error
+            ? err.message
+            : tr(
+                this.getLang(),
+                '无法连接 GitHub 检查更新，请检查网络或代理',
+                'Could not reach GitHub Releases. Please check your network or proxy.'
+              ),
         checkedAt: Date.now(),
       });
     }
@@ -240,7 +256,10 @@ export class UpdateService {
     } catch (err) {
       this.emitState({
         status: 'error',
-        errorMessage: err instanceof Error ? err.message : '下载更新失败',
+        errorMessage:
+          err instanceof Error
+            ? err.message
+            : tr(this.getLang(), '下载更新失败', 'Failed to download update'),
       });
     }
   }

@@ -17,10 +17,12 @@ import type {
   Account,
   AccountDraft,
   AppSettings,
+  ResolvedLanguage,
   SharedExtension,
   SharedExtensionDraft,
   StageBounds,
 } from '../src/types';
+import { resolveLanguage, tr } from './i18n';
 import { buildTrayMenu, showAccountContextMenu } from './menu';
 import {
   backupEnvironment,
@@ -142,43 +144,44 @@ function applyMicaToWindow(win: BrowserWindow, enable: boolean): boolean {
   }
 }
 
-function installMacApplicationMenu(): void {
+function installMacApplicationMenu(lang: ResolvedLanguage): void {
   if (process.platform !== 'darwin') return;
+  const t = (zh: string, en: string) => tr(lang, zh, en);
   const template: Electron.MenuItemConstructorOptions[] = [
     {
       label: 'MuseDesk',
       submenu: [
-        { role: 'about', label: '关于 MuseDesk' },
+        { role: 'about', label: t('关于 MuseDesk', 'About MuseDesk') },
         { type: 'separator' },
-        { role: 'hide', label: '隐藏 MuseDesk' },
-        { role: 'hideOthers', label: '隐藏其他' },
-        { role: 'unhide', label: '全部显示' },
+        { role: 'hide', label: t('隐藏 MuseDesk', 'Hide MuseDesk') },
+        { role: 'hideOthers', label: t('隐藏其他', 'Hide Others') },
+        { role: 'unhide', label: t('全部显示', 'Show All') },
         { type: 'separator' },
-        { role: 'quit', label: '退出 MuseDesk' },
+        { role: 'quit', label: t('退出 MuseDesk', 'Quit MuseDesk') },
       ],
     },
     {
-      label: '编辑',
+      label: t('编辑', 'Edit'),
       submenu: [
-        { role: 'undo', label: '撤销' },
-        { role: 'redo', label: '重做' },
+        { role: 'undo', label: t('撤销', 'Undo') },
+        { role: 'redo', label: t('重做', 'Redo') },
         { type: 'separator' },
-        { role: 'cut', label: '剪切' },
-        { role: 'copy', label: '复制' },
-        { role: 'paste', label: '粘贴' },
-        { role: 'selectAll', label: '全选' },
+        { role: 'cut', label: t('剪切', 'Cut') },
+        { role: 'copy', label: t('复制', 'Copy') },
+        { role: 'paste', label: t('粘贴', 'Paste') },
+        { role: 'selectAll', label: t('全选', 'Select All') },
       ],
     },
     {
-      label: '窗口',
+      label: t('窗口', 'Window'),
       submenu: [
         {
-          label: '最小化',
+          label: t('最小化', 'Minimize'),
           click: () => {
             mainWindow?.minimize();
           },
         },
-        { role: 'front', label: '前置全部窗口' },
+        { role: 'front', label: t('前置全部窗口', 'Bring All to Front') },
       ],
     },
   ];
@@ -269,9 +272,13 @@ function createWindow(): void {
   if (isLocked) {
     viewManager.setOverlayVisible(true);
   }
-  updateService = new UpdateService(mainWindow, () => {
-    isQuitting = true;
-  });
+  updateService = new UpdateService(
+    mainWindow,
+    () => {
+      isQuitting = true;
+    },
+    () => resolveLanguage(store.getSettings().language, app.getLocale())
+  );
 
   idleLockTimer = setInterval(() => {
     const cur = store.getSettings();
@@ -342,7 +349,13 @@ function createWindow(): void {
     trayImg = trayImg.resize({ width: 18, height: 18 });
   }
   tray = new Tray(trayImg);
-  tray.setToolTip('MuseDesk — Muse AI 多账号工作台');
+  tray.setToolTip(
+    tr(
+      resolveLanguage(settings.language, app.getLocale()),
+      'MuseDesk — Muse AI 多账号工作台',
+      'MuseDesk — Multi-Account Workspace'
+    )
+  );
   tray.on('click', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     if (mainWindow.isVisible()) {
@@ -558,10 +571,20 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('env:backup', () =>
-    mainWindow ? backupEnvironment(mainWindow) : { ok: false, error: '窗口未就绪' }
+    mainWindow
+      ? backupEnvironment(
+          mainWindow,
+          resolveLanguage(store.getSettings().language, app.getLocale())
+        )
+      : { ok: false, error: 'Window not ready' }
   );
   ipcMain.handle('env:restore', () =>
-    mainWindow ? restoreEnvironment(mainWindow) : { ok: false, error: '窗口未就绪' }
+    mainWindow
+      ? restoreEnvironment(
+          mainWindow,
+          resolveLanguage(store.getSettings().language, app.getLocale())
+        )
+      : { ok: false, error: 'Window not ready' }
   );
 
   ipcMain.on('nav:back', (_e, accountId?: string) => viewManager.goBack(accountId));
@@ -599,8 +622,28 @@ function registerIpcHandlers(): void {
         store.updateSettings({ globalShortcut: prev.globalShortcut });
         registerGlobalToggleShortcut(prev.globalShortcut);
         viewManager.emitSnapshot();
-        return { ok: false, error: '全局快捷键注册失败，可能已被其他应用占用' };
+        return {
+          ok: false,
+          error: tr(
+            resolveLanguage(next.language, app.getLocale()),
+            '全局快捷键注册失败，可能已被其他应用占用',
+            'Failed to register global shortcut; it may be in use by another app.'
+          ),
+        };
       }
+    }
+
+    if (typeof patch.language === 'string' && patch.language !== prev.language) {
+      const nextLang = resolveLanguage(next.language, app.getLocale());
+      installMacApplicationMenu(nextLang);
+      tray?.setToolTip(
+        tr(
+          nextLang,
+          'MuseDesk — Muse AI 多账号工作台',
+          'MuseDesk — Multi-Account Workspace'
+        )
+      );
+      updateTray();
     }
 
     if (typeof patch.enableMica === 'boolean' && mainWindow && !mainWindow.isDestroyed()) {
@@ -667,9 +710,11 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
-    installMacApplicationMenu();
     registerIpcHandlers();
     createWindow();
+    installMacApplicationMenu(
+      resolveLanguage(store.getSettings().language, app.getLocale())
+    );
   });
 
   app.on('activate', () => {

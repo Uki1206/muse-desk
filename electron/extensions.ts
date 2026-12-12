@@ -1,29 +1,61 @@
-import type { SharedExtension, SharedExtensionDraft } from '../src/types';
+import type {
+  ResolvedLanguage,
+  SharedExtension,
+  SharedExtensionDraft,
+} from '../src/types';
 
-export const AUDIT_EXTENSIONS_PROMPT = [
-  '请盘点你当前账号环境下已经安装或配置的所有自定义工具、Skill（技能文档）以及自定义 Connector / MCP 服务（不要包含官方自带默认能力，也绝不要输出任何 API Key、Token、Cookie、密码等敏感凭证）。',
-  '请严格仅用一个 ```json 代码块输出 JSON 数组（不要有多余说明），每一项格式如下：',
-  '```json',
-  '[',
-  '  {',
-  '    "kind": "skill",',
-  '    "name": "技能名称",',
-  '    "description": "一句话用途说明",',
-  '    "skillContent": "完整的 SKILL.md 或核心指令步骤（若无详细文本可填简要流程）"',
-  '  },',
-  '  {',
-  '    "kind": "mcp",',
-  '    "name": "MCP 或 Connector 名称",',
-  '    "description": "一句话用途说明",',
-  '    "mcpUrl": "远程服务填 https://...，本地 VM 安装的工具留空",',
-  '    "mcpTransport": "streamable-http | sse | stdio",',
-  '    "mcpCommand": "若为 stdio/本地工具可填安装或启动命令（如 npx / 二进制路径），远程留空",',
-  '    "mcpAuth": "oauth"',
-  '  }',
-  ']',
-  '```',
-  '如果当前没有安装任何自定义 Skill 或 MCP，请输出空数组 `[]`。',
-].join('\n');
+export function getAuditExtensionsPrompt(lang: ResolvedLanguage): string {
+  if (lang === 'en-US') {
+    return [
+      'Please list all custom tools, Skills (SKILL.md workflows), and Custom Connectors / MCP servers currently installed or configured in your account environment (exclude default built-in platform features, and NEVER output any API keys, tokens, cookies, passwords, or secrets).',
+      'Respond strictly with a single ```json code block containing a JSON array (no extra prose), formatted as:',
+      '```json',
+      '[',
+      '  {',
+      '    "kind": "skill",',
+      '    "name": "Skill Name",',
+      '    "description": "One-sentence summary",',
+      '    "skillContent": "Full SKILL.md or core step-by-step instructions"',
+      '  },',
+      '  {',
+      '    "kind": "mcp",',
+      '    "name": "MCP or Connector Name",',
+      '    "description": "One-sentence summary",',
+      '    "mcpUrl": "https://... for remote servers; omit for local VM tools",',
+      '    "mcpTransport": "streamable-http | sse | stdio",',
+      '    "mcpAuth": "oauth"',
+      '  }',
+      ']',
+      '```',
+      'If no custom Skills or MCPs are installed, output an empty array `[]`.',
+    ].join('\n');
+  }
+
+  return [
+    '请盘点你当前账号环境下已经安装或配置的所有自定义工具、Skill（技能文档）以及自定义 Connector / MCP 服务（不要包含官方自带默认能力，也绝不要输出任何 API Key、Token、Cookie、密码等敏感凭证）。',
+    '请严格仅用一个 ```json 代码块输出 JSON 数组（不要有多余说明），每一项格式如下：',
+    '```json',
+    '[',
+    '  {',
+    '    "kind": "skill",',
+    '    "name": "技能名称",',
+    '    "description": "一句话用途说明",',
+    '    "skillContent": "完整的 SKILL.md 或核心指令步骤（若无详细文本可填简要流程）"',
+    '  },',
+    '  {',
+    '    "kind": "mcp",',
+    '    "name": "MCP 或 Connector 名称",',
+    '    "description": "一句话用途说明",',
+    '    "mcpUrl": "远程服务填 https://...，本地 VM 安装的工具留空",',
+    '    "mcpTransport": "streamable-http | sse | stdio",',
+    '    "mcpCommand": "若为 stdio/本地工具可填安装或启动命令（如 npx / 二进制路径），远程留空",',
+    '    "mcpAuth": "oauth"',
+    '  }',
+    ']',
+    '```',
+    '如果当前没有安装任何自定义 Skill 或 MCP，请输出空数组 `[]`。',
+  ].join('\n');
+}
 
 interface RawAuditItem {
   kind?: unknown;
@@ -125,7 +157,11 @@ export function parseAuditReply(
   return results;
 }
 
-export function buildSyncPrompt(ext: SharedExtension): string {
+export function buildSyncPrompt(
+  ext: SharedExtension,
+  lang: ResolvedLanguage = 'zh-CN'
+): string {
+  const isEn = lang === 'en-US';
   if (ext.kind === 'mcp') {
     if (ext.mcpUrl?.trim()) {
       const transportLabel =
@@ -148,11 +184,35 @@ export function buildSyncPrompt(ext: SharedExtension): string {
         .join('\n');
     }
 
+    if (isEn) {
+      return [
+        `Please install and configure the following local / stdio MCP tool in your cloud VM environment: "${ext.name}"`,
+        ext.description ? `Description: ${ext.description}` : '',
+        ext.mcpCommand ? `Install / Launch command: ${ext.mcpCommand}` : '',
+        'Search for or install this tool, register it as an MCP in your environment, and report back once ready.',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+
     return [
       `请帮我在你当前的云端环境中安装并配置同名本地 / stdio MCP 工具：「${ext.name}」`,
       ext.description ? `功能与版本说明：${ext.description}` : '',
       ext.mcpCommand ? `安装/启动方式参考：${ext.mcpCommand}` : '',
       '请你在当前环境中自动检索或安装该工具并完成 MCP 注册，配置完成后告诉我状态。',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  if (isEn) {
+    return [
+      `Please install and save the following custom Skill in your environment: "${ext.name}"`,
+      ext.description ? `Purpose: ${ext.description}` : '',
+      'Save the full SKILL.md specification below as a persistent Skill for future conversations:',
+      '```markdown',
+      ext.skillContent?.trim() || `# ${ext.name}\n\n${ext.description}`,
+      '```',
     ]
       .filter(Boolean)
       .join('\n');
@@ -170,7 +230,11 @@ export function buildSyncPrompt(ext: SharedExtension): string {
     .join('\n');
 }
 
-export function buildBatchSyncPrompt(extensions: SharedExtension[]): string {
+export function buildBatchSyncPrompt(
+  extensions: SharedExtension[],
+  lang: ResolvedLanguage = 'zh-CN'
+): string {
+  const isEn = lang === 'en-US';
   const remoteMcps = extensions.filter(
     (e) => e.kind === 'mcp' && Boolean(e.mcpUrl?.trim())
   );
@@ -179,16 +243,19 @@ export function buildBatchSyncPrompt(extensions: SharedExtension[]): string {
   );
   const skills = extensions.filter((e) => e.kind === 'skill');
 
+  const total = remoteMcps.length + localMcps.length + skills.length;
   const sections: string[] = [
-    `请帮我批量在你当前账号环境中安装并配置以下 ${
-      remoteMcps.length + localMcps.length + skills.length
-    } 项扩展能力（如需 OAuth 授权或确认安装请提示我）：`,
+    isEn
+      ? `Please batch-install and configure the following ${total} extensions in your environment (prompt me if any OAuth sign-in or confirmation is needed):`
+      : `请帮我批量在你当前账号环境中安装并配置以下 ${total} 项扩展能力（如需 OAuth 授权或确认安装请提示我）：`,
   ];
 
   if (remoteMcps.length > 0) {
     sections.push(
       '',
-      `### 一、远程 MCP / Custom Connectors（共 ${remoteMcps.length} 项）`
+      isEn
+        ? `### Remote MCP / Custom Connectors (${remoteMcps.length})`
+        : `### 一、远程 MCP / Custom Connectors（共 ${remoteMcps.length} 项）`
     );
     remoteMcps.forEach((ext, i) => {
       const transportLabel =
@@ -212,13 +279,19 @@ export function buildBatchSyncPrompt(extensions: SharedExtension[]): string {
   if (localMcps.length > 0) {
     sections.push(
       '',
-      `### 本地 / VM 内置 MCP 工具（共 ${localMcps.length} 项，请在当前环境内安装并配置好）`
+      isEn
+        ? `### Local / VM Stdio MCP Tools (${localMcps.length} — install & register in your VM)`
+        : `### 本地 / VM 内置 MCP 工具（共 ${localMcps.length} 项，请在当前环境内安装并配置好）`
     );
     localMcps.forEach((ext, i) => {
       sections.push(
-        `${i + 1}. 名称：${ext.name}`,
-        ...(ext.description ? [`   说明：${ext.description}`] : []),
-        ...(ext.mcpCommand ? [`   安装/启动方式：${ext.mcpCommand}`] : [])
+        `${i + 1}. ${isEn ? 'Name' : '名称'}：${ext.name}`,
+        ...(ext.description
+          ? [`   ${isEn ? 'Description' : '说明'}：${ext.description}`]
+          : []),
+        ...(ext.mcpCommand
+          ? [`   ${isEn ? 'Command' : '安装/启动方式'}：${ext.mcpCommand}`]
+          : [])
       );
     });
   }
@@ -226,12 +299,16 @@ export function buildBatchSyncPrompt(extensions: SharedExtension[]): string {
   if (skills.length > 0) {
     sections.push(
       '',
-      `### 自定义 Skills（共 ${skills.length} 项，请保存为持久化 Skill）`
+      isEn
+        ? `### Custom Skills (${skills.length} — save as persistent Skills)`
+        : `### 自定义 Skills（共 ${skills.length} 项，请保存为持久化 Skill）`
     );
     skills.forEach((ext, i) => {
       sections.push(
-        `${i + 1}. Skill 名称：${ext.name}`,
-        ...(ext.description ? [`   用途说明：${ext.description}`] : []),
+        `${i + 1}. ${isEn ? 'Skill' : 'Skill 名称'}：${ext.name}`,
+        ...(ext.description
+          ? [`   ${isEn ? 'Purpose' : '用途说明'}：${ext.description}`]
+          : []),
         '```markdown',
         ext.skillContent?.trim() || `# ${ext.name}\n\n${ext.description}`,
         '```'

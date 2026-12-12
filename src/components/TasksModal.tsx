@@ -2,6 +2,7 @@ import React from 'react';
 import { CalendarClock, ChevronRight, X } from 'lucide-react';
 import type { Account } from '../types';
 import { DefaultMuseAvatar } from './DefaultMuseAvatar';
+import { useI18n } from '../i18n';
 
 interface TasksModalProps {
   open: boolean;
@@ -16,6 +17,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
   onClose,
   onSelectAccount,
 }) => {
+  const { isEn, tr } = useI18n();
   if (!open) return null;
 
   const accountsWithTasks = accounts.filter(
@@ -41,10 +43,21 @@ export const TasksModal: React.FC<TasksModalProps> = ({
             </div>
             <div>
               <h2 className="font-editorial text-[19px] text-[var(--wf-ink)]">
-                预定任务<em className="italic text-[var(--wf-accent)]">日程看板</em>
+                {isEn ? (
+                  <>
+                    Scheduled <em className="italic text-[var(--wf-accent)]">Tasks</em>
+                  </>
+                ) : (
+                  <>
+                    预定任务<em className="italic text-[var(--wf-accent)]">日程看板</em>
+                  </>
+                )}
               </h2>
               <p className="text-[11.5px] text-[var(--wf-secondary)]">
-                汇总所有 Muse 账号的预定任务（共 {totalCount} 项），点击直达对应账号
+                {tr(
+                  `汇总所有 Muse 账号的预定任务（共 ${totalCount} 项），点击直达对应账号`,
+                  `Aggregated scheduled tasks across all Muse accounts (${totalCount} total); click to jump`
+                )}
               </p>
             </div>
           </div>
@@ -62,10 +75,13 @@ export const TasksModal: React.FC<TasksModalProps> = ({
             <div className="py-10 text-center space-y-2">
               <CalendarClock className="w-8 h-8 mx-auto text-[var(--wf-tertiary)] opacity-60" />
               <p className="font-editorial text-[16px] text-[var(--wf-ink)]">
-                暂未采集到预定任务
+                {tr('暂未采集到预定任务', 'No scheduled tasks captured yet')}
               </p>
               <p className="text-[12px] text-[var(--wf-secondary)] max-w-xs mx-auto leading-relaxed">
-                在 Muse 页面中打开右侧个人资料面板显示「预定任务」后，会自动同步汇总到这里。
+                {tr(
+                  '在 Muse 页面中打开右侧个人资料面板显示「预定任务」后，会自动同步汇总到这里。',
+                  'Open the profile drawer showing "Scheduled Tasks" on any Muse page to sync them here automatically.'
+                )}
               </p>
             </div>
           ) : (
@@ -90,7 +106,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                     </span>
                   </div>
                   <span className="text-[11px] tabular-nums text-[var(--wf-tertiary)]">
-                    {acct.scheduledTasks?.length ?? 0} 项
+                    {tr(`${acct.scheduledTasks?.length ?? 0} 项`, `${acct.scheduledTasks?.length ?? 0}`)}
                   </span>
                 </div>
 

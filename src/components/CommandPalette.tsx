@@ -15,6 +15,7 @@ import {
   SunMoon,
 } from 'lucide-react';
 import { EDITORIAL_SWATCHES } from '../theme/tokens';
+import { useI18n } from '../i18n';
 import type { Account, SplitState } from '../types';
 
 interface CommandItem {
@@ -76,6 +77,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenSettings,
   onCheckUpdates,
 }) => {
+  const { lang, tr } = useI18n();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -91,7 +93,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const items = useMemo<CommandItem[]>(() => {
     const accountItems: CommandItem[] = accounts.map((acct, i) => ({
       id: `switch-${acct.id}`,
-      label: `切换到 ${acct.name}`,
+      label: tr(`切换到 ${acct.name}`, `Switch to ${acct.name}`),
       sublabel: acct.note || acct.url,
       badge: i < 9 ? `${modKey}${i + 1}` : undefined,
       colorHex: (EDITORIAL_SWATCHES[acct.color] ?? EDITORIAL_SWATCHES.sage).hex,
@@ -102,8 +104,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       accounts.length > 1
         ? accounts.map((acct) => ({
             id: `split-${acct.id}`,
-            label: `在右侧分屏打开 ${acct.name}`,
-            sublabel: split.enabled ? '替换当前右侧分屏账号' : '与当前账号并排对比',
+            label: tr(`在右侧分屏打开 ${acct.name}`, `Open ${acct.name} in Right Split`),
+            sublabel: split.enabled
+              ? tr('替换当前右侧分屏账号', 'Replace current right split pane')
+              : tr('与当前账号并排对比', 'Compare side-by-side'),
             icon: <Columns2 className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
             run: () => onOpenInSplit(acct.id),
           }))
@@ -114,14 +118,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         ? [
             {
               id: 'action-new-tab',
-              label: '为当前账号新建子标签页',
+              label: tr('为当前账号新建子标签页', 'New Sub-Tab in Current Account'),
               badge: `${modKey}T`,
               icon: <Plus className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
               run: onCreateTab,
             },
             {
               id: 'action-popout',
-              label: '在独立窗口中弹出当前账号（副屏）',
+              label: tr('在独立窗口中弹出当前账号（副屏）', 'Pop Out Current Account'),
               icon: <ExternalLink className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
               run: onPopOutFocused,
             },
@@ -129,33 +133,35 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         : []),
       {
         id: 'action-add',
-        label: '添加新的 Muse 账号',
+        label: tr('添加新的 Muse 账号', 'Add New Account'),
         badge: `${modKey}N`,
         icon: <Plus className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
         run: onAddAccount,
       },
       {
         id: 'action-mini',
-        label: '切换桌面迷你伴侣小窗',
+        label: tr('切换桌面迷你伴侣小窗', 'Toggle Mini Companion Window'),
         badge: `${modKey}M`,
         icon: <Minimize2 className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
         run: onToggleMiniMode,
       },
       {
         id: 'action-tasks',
-        label: '查看多号预定任务看板',
+        label: tr('查看多号预定任务看板', 'Open Scheduled Tasks Digest'),
         icon: <CalendarClock className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onOpenTasks,
       },
       {
         id: 'action-extensions',
-        label: '打开技能 & MCP 共享中心',
+        label: tr('打开技能 & MCP 共享中心', 'Open Shared Skills & MCP Hub'),
         icon: <Blocks className="w-3.5 h-3.5 text-[var(--wf-accent)]" />,
         run: onOpenExtensions,
       },
       {
         id: 'action-top',
-        label: isAlwaysOnTop ? '取消窗口置顶' : '将 MuseDesk 窗口置顶',
+        label: isAlwaysOnTop
+          ? tr('取消窗口置顶', 'Unpin Always on Top')
+          : tr('将 MuseDesk 窗口置顶', 'Keep Window Always on Top'),
         icon: <Pin className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onToggleAlwaysOnTop,
       },
@@ -163,7 +169,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         ? [
             {
               id: 'action-lock',
-              label: '立即锁定应用',
+              label: tr('立即锁定应用', 'Lock App'),
               badge: `${modKey}L`,
               icon: <Lock className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
               run: onLockApp,
@@ -172,27 +178,33 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         : []),
       {
         id: 'action-hibernate',
-        label: '休眠所有后台账号（释放内存）',
+        label: tr('休眠所有后台账号（释放内存）', 'Hibernate Inactive Accounts (Save RAM)'),
         icon: <MoonStar className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onHibernateInactive,
       },
       {
         id: 'action-theme',
-        label: '切换浅色纸感 / 深色浓缩 / 跟随系统主题',
+        label: tr(
+          '切换浅色纸感 / 深色浓缩 / 跟随系统主题',
+          'Cycle Light / Dark / System Theme'
+        ),
         icon: <SunMoon className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onCycleTheme,
       },
       {
         id: 'action-settings',
-        label: '打开 MuseDesk 设置',
+        label: tr('打开 MuseDesk 设置', 'Open Preferences'),
         badge: `${modKey},`,
         icon: <Settings className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onOpenSettings,
       },
       {
         id: 'action-check-updates',
-        label: '检查软件更新',
-        sublabel: '从 GitHub Releases 检查 MuseDesk 新版本',
+        label: tr('检查软件更新', 'Check for Updates'),
+        sublabel: tr(
+          '从 GitHub Releases 检查 MuseDesk 新版本',
+          'Check GitHub Releases for a newer version'
+        ),
         icon: <RefreshCw className="w-3.5 h-3.5 text-[var(--wf-secondary)]" />,
         run: onCheckUpdates,
       },
@@ -208,6 +220,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     );
   }, [
     accounts,
+    lang,
     split.enabled,
     query,
     onSelectAccount,
@@ -275,7 +288,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 onClose();
               }
             }}
-            placeholder="快速切号、分屏或执行操作…"
+            placeholder={tr('快速切号、分屏或执行操作…', 'Switch account, split view, or run action…')}
             className="flex-1 bg-transparent text-[13px] text-[var(--wf-ink)] placeholder:text-[var(--wf-tertiary)] outline-none select-text"
           />
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--wf-chip)] text-[var(--wf-secondary)]">
@@ -286,7 +299,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         <div className="max-h-[330px] overflow-y-auto p-1.5">
           {items.length === 0 ? (
             <div className="py-8 text-center text-[12.5px] text-[var(--wf-tertiary)]">
-              没有匹配的命令或账号
+              {tr('没有匹配的命令或账号', 'No matching commands or accounts')}
             </div>
           ) : (
             items.map((item, idx) => (

@@ -83,6 +83,7 @@ Grab the latest release directly from [GitHub Releases](https://github.com/Uki12
 - **Desktop Mini Companion (`Ctrl+M`)**: Collapse into a `420×680` always-on-top compact window with quick avatar pill switching; restores exact window bounds when exited.
 - **Cross-Muse Scheduled Tasks Digest**: Aggregates scheduled tasks from every Muse account's profile drawer into one unified **Tasks** modal.
 - **Shared Skills & MCP Hub**: Audit installed custom Skills (`SKILL.md`) and remote/stdio MCP tools from your primary account and batch-sync them to any other account in one click.
+- **Full Bilingual UI (`简体中文` / `English`)**: Auto-detects your system locale on launch (`System Auto`), with live switching between Simplified Chinese and English across every UI panel, menu, notification, and built-in prompt inside **Settings → Appearance & Language**.
 - **Productivity & Privacy Suite**:
   - `Ctrl+1~9` jump to account, `Ctrl+Tab` cycle accounts
   - `Ctrl+T` / `Ctrl+W` sub-tabs per account, `Ctrl+K` Command Palette, `Ctrl+F` find in page
@@ -113,7 +114,7 @@ Push any `v*` tag to trigger `.github/workflows/release.yml`, which typechecks, 
 
 ```bash
 git add .
-git commit -m "chore: release v1.5.3"
-git tag v1.5.3
+git commit -m "chore: release v1.5.5"
+git tag v1.5.5
 git push origin main --tags
 ```

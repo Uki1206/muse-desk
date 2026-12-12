@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { EDITORIAL_SWATCHES } from '../theme/tokens';
+import { useI18n } from '../i18n';
 import type {
   Account,
   AccountRuntimeState,
@@ -76,6 +77,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSetTheme,
   onOpenSettings,
 }) => {
+  const { tr } = useI18n();
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -143,10 +145,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               </div>
               <span
-                title="当前内存中活跃的账号数"
+                title={tr('当前内存中活跃的账号数', 'Active accounts in memory')}
                 className="text-[10.5px] font-medium tabular-nums px-2 py-0.5 rounded-full bg-[var(--wf-chip)] text-[var(--wf-secondary)]"
               >
-                {activeCount}/{accounts.length} 在线
+                {activeCount}/{accounts.length} {tr('在线', 'Live')}
               </span>
             </>
           )}
@@ -201,7 +203,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 title={
                   collapsed
                     ? `${acct.name}${index < 9 ? ` (Ctrl+${index + 1})` : ''}`
-                    : `${acct.name} · 右键更多操作`
+                    : `${acct.name} · ${tr('右键更多操作', 'Right-click for options')}`
                 }
                 className={`group relative flex items-center cursor-pointer transition-all duration-150 ${
                   collapsed ? 'justify-center py-2 px-1' : 'gap-3 px-3 py-3'
@@ -270,18 +272,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <div className="flex items-center gap-1.5 text-[11px] mt-0.5 truncate">
                       {isPrimary && split.enabled && (
                         <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-semibold bg-[var(--wf-accent-soft)] text-[var(--wf-accent)] shrink-0">
-                          左屏
+                          {tr('左屏', 'Left')}
                         </span>
                       )}
                       {isSecondary && split.enabled && (
                         <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-semibold bg-[#C8641E]/15 text-[#C8641E] shrink-0">
-                          右屏
+                          {tr('右屏', 'Right')}
                         </span>
                       )}
                       {rt?.authExpired && (
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9.5px] font-medium bg-[var(--wf-flag)]/12 text-[var(--wf-flag)] shrink-0">
                           <AlertTriangle className="w-2.5 h-2.5" />
-                          需重登
+                          {tr('需重登', 'Re-login')}
                         </span>
                       )}
                       {acct.cooldownUntil && acct.cooldownUntil > now ? (
@@ -295,7 +297,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </span>
                       ) : (
                         <span className="text-[10.5px] text-[var(--wf-tertiary)] shrink-0">
-                          待机
+                          {tr('待机', 'Idle')}
                         </span>
                       )}
                     </div>
@@ -313,7 +315,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               e.stopPropagation();
                               onOpenInSplit(acct.id);
                             }}
-                            title="在右侧分屏打开"
+                            title={tr('在右侧分屏打开', 'Open in Right Split')}
                             className="w-5 h-5 rounded-full flex items-center justify-center text-[var(--wf-tertiary)] hover:text-[var(--wf-accent)] hover:bg-[var(--wf-well)]"
                           >
                             <Columns2 className="w-3 h-3" />
@@ -325,7 +327,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             e.stopPropagation();
                             window.museDesk.showAccountContextMenu(acct.id);
                           }}
-                          title="更多操作"
+                          title={tr('更多操作', 'More Options')}
                           className="w-5 h-5 rounded-full flex items-center justify-center text-[var(--wf-tertiary)] hover:text-[var(--wf-ink)] hover:bg-[var(--wf-well)]"
                         >
                           <MoreHorizontal className="w-3.5 h-3.5" />
@@ -346,15 +348,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={onHibernateInactive}
-            title="休眠所有非当前显示的后台账号"
+            title={tr('休眠所有非当前显示的后台账号', 'Hibernate all hidden background accounts')}
             className="wf-press h-8 px-3 rounded-full bg-[var(--wf-well)]/85 hover:bg-[var(--wf-well)] border border-[var(--wf-hairline)] flex items-center justify-between text-[11.5px] font-medium text-[var(--wf-secondary)] hover:text-[var(--wf-ink)]"
           >
             <span className="inline-flex items-center gap-1.5">
               <MoonStar className="w-3.5 h-3.5 text-[var(--wf-accent)] shrink-0" />
-              <span>休眠后台账号</span>
+              <span>{tr('休眠后台账号', 'Hibernate Idle')}</span>
             </span>
             <span className="tabular-nums text-[10.5px] text-[var(--wf-tertiary)]">
-              {totalMemoryMB > 0 ? `${totalMemoryMB} MB` : '省电模式'}
+              {totalMemoryMB > 0 ? `${totalMemoryMB} MB` : tr('省电模式', 'Eco')}
             </span>
           </button>
         )}
@@ -362,13 +364,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={onAddAccount}
-          title="添加 Muse 账号 (Ctrl+N)"
+          title={tr('添加 Muse 账号 (Ctrl+N)', 'Add Account')}
           className={`wf-press h-9.5 rounded-full flex items-center justify-center gap-1.5 text-[12.5px] font-medium text-[var(--wf-page)] bg-[var(--wf-accent)] hover:bg-[var(--wf-accent-hover)] shadow-xs ${
             collapsed ? 'w-full px-0' : 'px-4'
           }`}
         >
           <Plus className="w-4 h-4" />
-          {!collapsed && <span>添加新 Muse</span>}
+          {!collapsed && <span>{tr('添加新 Muse', 'Add Account')}</span>}
         </button>
 
         {/* Warm Folio Floating Segmented Capsule Dock */}
@@ -385,7 +387,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light'
                 )
               }
-              title="切换主题"
+              title={tr('切换主题', 'Switch Theme')}
               className="wf-press w-full h-8 rounded-full flex items-center justify-center text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] bg-[var(--wf-well)]"
             >
               {theme === 'light' ? (
@@ -400,9 +402,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex-1 p-0.5 rounded-full bg-[var(--wf-well)] border border-[var(--wf-hairline)] grid grid-cols-3 gap-0.5">
               {(
                 [
-                  { id: 'light', icon: Sun, title: '浅色纸感' },
-                  { id: 'dark', icon: Moon, title: '深色浓缩' },
-                  { id: 'system', icon: SunMoon, title: '跟随系统' },
+                  { id: 'light', icon: Sun, title: tr('浅色纸感', 'Light'), short: tr('浅', 'Lt') },
+                  { id: 'dark', icon: Moon, title: tr('深色浓缩', 'Dark'), short: tr('深', 'Dk') },
+                  { id: 'system', icon: SunMoon, title: tr('跟随系统', 'System'), short: tr('系', 'Sys') },
                 ] as const
               ).map((item) => {
                 const Icon = item.icon;
@@ -420,7 +422,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }`}
                   >
                     <Icon className="w-3 h-3" />
-                    <span>{item.id === 'light' ? '浅' : item.id === 'dark' ? '深' : '系'}</span>
+                    <span>{item.short}</span>
                   </button>
                 );
               })}
@@ -432,8 +434,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={onOpenSettings}
             title={
               hasUpdateAvailable
-                ? '发现新版本，点击前往设置更新 (Ctrl+,)'
-                : '应用设置 (Ctrl+,)'
+                ? tr('发现新版本，点击前往设置更新 (Ctrl+,)', 'Update available — open Settings')
+                : tr('应用设置 (Ctrl+,)', 'Preferences')
             }
             className={`wf-press relative h-8 rounded-full flex items-center justify-center bg-[var(--wf-well)] border border-[var(--wf-hairline)] text-[var(--wf-secondary)] hover:text-[var(--wf-ink)] ${
               collapsed ? 'w-full' : 'w-9 shrink-0'

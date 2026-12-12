@@ -10,6 +10,10 @@ export type AccentColorKey =
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type LanguageMode = 'system' | 'zh-CN' | 'en-US';
+
+export type ResolvedLanguage = 'zh-CN' | 'en-US';
+
 export type UserAgentMode = 'auto' | 'chrome' | 'firefox' | 'custom';
 
 export interface ScheduledTask {
@@ -89,6 +93,7 @@ export interface AccountRuntimeState {
 
 export interface AppSettings {
   theme: ThemeMode;
+  language: LanguageMode;
   sidebarCollapsed: boolean;
   defaultUrl: string;
   globalProxyUrl: string;
@@ -146,6 +151,7 @@ export interface AppSnapshot {
   activeAccountId: string | null;
   split: SplitState;
   resolvedTheme: 'light' | 'dark';
+  resolvedLanguage: ResolvedLanguage;
   isMaximized: boolean;
   isAlwaysOnTop: boolean;
   isLocked: boolean;
