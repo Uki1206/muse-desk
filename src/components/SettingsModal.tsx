@@ -13,7 +13,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { useI18n } from '../i18n';
+import { pickLocalizedReleaseNotes, useI18n } from '../i18n';
 import type {
   AppSettings,
   LanguageMode,
@@ -57,7 +57,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onDownloadUpdate,
   onInstallUpdate,
 }) => {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
+  const displayReleaseNotes = pickLocalizedReleaseNotes(updateState.releaseNotes, lang);
   const [shortcutDraft, setShortcutDraft] = useState(settings.globalShortcut);
   const [proxyDraft, setProxyDraft] = useState(settings.globalProxyUrl);
   const [defaultUrlDraft, setDefaultUrlDraft] = useState(settings.defaultUrl);
@@ -265,7 +266,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            {updateState.releaseNotes &&
+            {displayReleaseNotes &&
               (updateState.status === 'available' ||
                 updateState.status === 'downloading' ||
                 updateState.status === 'downloaded' ||
@@ -286,7 +287,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </button>
                   </div>
                   <div className="text-[11.5px] text-[var(--wf-secondary)] whitespace-pre-wrap max-h-40 overflow-y-auto leading-relaxed select-text">
-                    {updateState.releaseNotes}
+                    {displayReleaseNotes}
                   </div>
                 </div>
               )}

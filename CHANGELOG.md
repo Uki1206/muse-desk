@@ -1,10 +1,17 @@
 # MuseDesk Changelog
 
 ## v1.5.5
+### 中文
 - 新增完整 **中英双语界面与国际化 (i18n)** 支持（响应 GitHub Issue #2）：
   - **设置 → 外观与语言** 新增语言切换器：`跟随系统 (Auto)` / `简体中文` / `English`，默认根据操作系统区域 (`app.getLocale()`) 自动匹配，切换后即时生效
   - 全量覆盖渲染层界面（侧边栏、标题栏、分屏栏、命令面板、互动剧场、日程看板、技能与 MCP 共享中心、账号/设置弹窗、锁定屏、下载栏、页内查找等）
   - 同步本地化 Electron 主进程菜单、托盘菜单、右键菜单、环境备份/恢复弹窗、桌面通知与更新错误提示，以及「技能 & MCP 共享中心 / 双 Muse 互动剧场」内置提示词模板
+
+### English
+- Added full **bilingual Chinese / English UI & i18n support** (resolves GitHub Issue #2):
+  - **Settings → Appearance & Language** adds a live language switcher (`Auto (System)` / `简体中文` / `English`), auto-detecting OS locale (`app.getLocale()`) on launch and applying immediately
+  - Localized the entire renderer UI (sidebar, title bar, split bar, command palette, Dual-Muse Theater, Scheduled Tasks, Skills & MCP Hub, modals, lock screen, download bar, and find bar)
+  - Localized Electron main-process application/tray/context menus, backup/restore dialogs, notifications, updater messages, and built-in prompts for Skills & MCP Hub and Dual-Muse Theater
 
 ## v1.5.4
 - 彻底修复自定义网址账号（Gemini / AI Studio 等）Google OAuth 登录被拦截问题：新增智能浏览器标识 (`User-Agent` / `Sec-CH-UA` 请求头伪装) 与账号级 UA 切换（智能兼容 / 标准 Chrome / Firefox / 自定义 UA）

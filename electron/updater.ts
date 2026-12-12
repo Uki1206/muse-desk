@@ -39,6 +39,7 @@ function formatReleaseNotes(raw: unknown): string | undefined {
   }
   const formatted = text
     .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<h[1-6][^>]*>/gi, '\n')
     .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
     .replace(/<li[^>]*>/gi, '• ')
     .replace(/<[^>]+>/g, '')
@@ -52,7 +53,7 @@ function formatReleaseNotes(raw: unknown): string | undefined {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   if (!formatted) return undefined;
-  return formatted.length > 1200 ? `${formatted.slice(0, 1200)}…` : formatted;
+  return formatted.length > 4000 ? `${formatted.slice(0, 4000)}…` : formatted;
 }
 
 export class UpdateService {
