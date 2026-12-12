@@ -1,5 +1,10 @@
 # MuseDesk Changelog
 
+## v1.5.4
+- 彻底修复自定义网址账号（Gemini / AI Studio 等）Google OAuth 登录被拦截问题：新增智能浏览器标识 (`User-Agent` / `Sec-CH-UA` 请求头伪装) 与账号级 UA 切换（智能兼容 / 标准 Chrome / Firefox / 自定义 UA）
+- 大幅优化多账号运行流畅度与打字/滚动卡顿：资料抓取消除全页面 DOM 遍历卡顿并改为仅按需温和轮询（45s），隐藏页面严格开启后台降频，内存采集降频并防抖，新增「最多同时保持活跃账号数」LRU 自动休眠（默认 3 个）
+- 增强头像与名称自动同步：优化 `muse.ai` 顶部头像名称胶囊识别（Layout 0），并为非 Muse 自定义 AI 站点（豆包、DeepSeek、Kimi、Gemini 等）自动同步网页图标与品牌名称
+
 ## v1.5.3
 - 修复本地 / stdio 类型的 VM 内置 MCP（如 `chrome-devtools-mcp`、`codebase-memory-mcp`、`lightpanda` 等无远程 URL 的工具）无法单项或一键批量同步的问题
 - 新增 **macOS 原生支持（Apple Silicon `arm64` & Intel `x64`）**：提供 `.dmg` 安装镜像与 `.zip` 便携压缩包，自动通过 GitHub Actions 双平台构建发布

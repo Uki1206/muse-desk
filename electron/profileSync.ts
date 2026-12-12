@@ -16,8 +16,74 @@ interface RawProfileMatch {
   scheduledTasks?: ScheduledTask[];
 }
 
-const EXTRACT_PROFILE_SCRIPT = `(() => {
-  const BAD_NAME_RE = /^(muse|muse\\s*ai|musedam|home|settings|profile|account|login|sign\\s*in|sign\\s*up|register|welcome|chat|new\\s*chat|connected|disconnected|connecting|online|offline|已连接|未连接|连接中|在线|离线|聊天|通话|邀请|消息|登录|注册|首页|设置|个人中心|账号|我的|整理邮件|写一封邮件|总结文档|翻译|润色)$/i;
+export function isMuseHost(rawUrl: string): boolean {
+  if (!rawUrl || !rawUrl.startsWith('http')) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return (
+      host === 'muse.ai' ||
+      host.endsWith('.muse.ai') ||
+      host === 'museai.cc' ||
+      host.endsWith('.museai.cc') ||
+      host === 'musedam.cc' ||
+      host.endsWith('.musedam.cc')
+    );
+  } catch {
+    return /(muse\.ai|museai\.cc|musedam\.cc)/i.test(rawUrl);
+  }
+}
+
+const EXTRACT_CUSTOM_SITE_PROFILE_SCRIPT = `(() => {
+  const rawTitle = (document.title || '').trim();
+  let cleanName = '';
+  if (rawTitle) {
+    const parts = rawTitle
+      .split(/\\s+[\\-|–|—|·|\\|]+\\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const chosen = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+    if (chosen && chosen.length <= 24 && !/^https?:\\/\\//i.test(chosen)) {
+      cleanName = chosen;
+    } else if (rawTitle.length <= 24 && !/^https?:\\/\\//i.test(rawTitle)) {
+      cleanName = rawTitle;
+    }
+  }
+  if (!cleanName) {
+    const host = window.location.hostname.replace(/^www\\./i, '');
+    const seg = host.split('.')[0];
+    if (seg) cleanName = seg.charAt(0).toUpperCase() + seg.slice(1);
+  }
+
+  let avatarSrc = '';
+  const selectors = [
+    'link[rel="apple-touch-icon"]',
+    'link[rel="apple-touch-icon-precomposed"]',
+    'link[rel~="icon"]',
+    'link[rel="shortcut icon"]',
+  ];
+  for (const sel of selectors) {
+    const el = document.querySelector(sel);
+    const href = el?.getAttribute('href')?.trim();
+    if (href) {
+      try {
+        avatarSrc = new URL(href, window.location.href).href;
+        break;
+      } catch {}
+    }
+  }
+  if (!avatarSrc && window.location.origin.startsWith('http')) {
+    avatarSrc = window.location.origin + '/favicon.ico';
+  }
+
+  if (!cleanName && !avatarSrc) return null;
+  return {
+    name: cleanName || undefined,
+    avatarSrc: avatarSrc || undefined,
+  };
+})()`;
+
+const EXTRACT_MUSE_PROFILE_SCRIPT = `(() => {
+  const BAD_NAME_RE = /^(muse|muse\\s*ai|musedam|home|settings|profile|account|login|sign\\s*in|sign\\s*up|register|welcome|chat|new\\s*chat|connected|disconnected|connecting|online|offline|已连接|未连接|连接中|在线|离线|聊天|通话|邀请|新旁聊|旁聊|主聊天|消息|登录|注册|首页|设置|个人中心|账号|我的|搜索|更多|分享|发送|整理邮件|写一封邮件|总结文档|翻译|润色)$/i;
   const SLOGAN_RE = /^(muse[\\s,，\\-·:：]|.*助你办妥|.*personal\\s*ai)/i;
   const STATUS_RE = /^(已连接|未连接|连接中|在线|离线|Connected|Disconnected|Connecting|Online|Offline)$/i;
 
@@ -131,7 +197,7 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
     return { avatarRect };
   };
 
-  const getMediaCandidates = (root, minSize = 40, maxSize = 280) => {
+  const getMediaCandidates = (root, minSize = 36, maxSize = 280) => {
     const out = [];
     const nodes = root.querySelectorAll('img, canvas, video, [style*="background-image"]');
     for (const el of nodes) {
@@ -143,37 +209,37 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
       const sig = ((el.alt || '') + ' ' + (el.className || '') + ' ' + (el.getAttribute('src') || '')).toLowerCase();
       if (/favicon|brand-logo|site-logo|wordmark|qr-code|qrcode/i.test(sig)) continue;
       const circular = hasCircularRadius(el, r.width, r.height);
-      const area = r.width * r.height;
-      out.push({ el, rect: r, circular, area });
+      out.push({ el, rect: r, circular, area: r.width * r.height });
     }
     return out;
   };
 
-  // Enumerate all visible text nodes via TreeWalker (handles siblings like <svg> + "已连接")
-  const collectTextNodes = (root) => {
+  // Collect direct-text leaf elements in a bounded subtree (avoids whole-body Range reflows)
+  const collectLeafTexts = (root, minLeft = -Infinity, maxBottom = Infinity) => {
     const items = [];
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
-      const parent = node.parentElement;
-      if (!parent || !isVisibleEl(parent)) continue;
-      const text = CLEAN(node.nodeValue);
+    const candidates = root.querySelectorAll('span, div, p, h1, h2, h3, h4, button, a, label');
+    for (const el of candidates) {
+      let ownText = '';
+      for (const ch of el.childNodes) {
+        if (ch.nodeType === 3 && ch.nodeValue) ownText += ch.nodeValue;
+      }
+      const text = CLEAN(ownText);
       if (!text) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const rect = range.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) continue;
-      items.push({ el: parent, text, rect });
+      if (!isVisibleEl(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.left < minLeft || rect.top > maxBottom) continue;
+      items.push({ el, text, rect });
     }
     return items;
   };
 
-  const allTextNodes = collectTextNodes(document.body);
+  const rightBoundLeft = window.innerWidth > 720 ? window.innerWidth * 0.48 : 0;
 
-  // Extract scheduled tasks from right-hand panel ("2项预定任务" / "Scheduled tasks")
+  // Extract scheduled tasks strictly within the right-hand panel
   let scheduledTasks = undefined;
   try {
-    const taskHeader = allTextNodes.find((n) =>
+    const rightLeafs = collectLeafTexts(document.body, rightBoundLeft);
+    const taskHeader = rightLeafs.find((n) =>
       /^(\\d+\\s*项预定任务|预定任务|Scheduled\\s*tasks?)$/i.test(n.text)
     );
     if (taskHeader) {
@@ -184,21 +250,19 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
         panel = panel.parentElement;
       }
       if (panel) {
-        const sectionTexts = collectTextNodes(panel)
-          .filter(
-            (n) =>
-              n.rect.top > taskHeader.rect.bottom + 2 &&
-              n.rect.top < taskHeader.rect.bottom + 360 &&
-              !/^(查看所有预定任务|今天|昨天|Today|Yesterday)$/i.test(n.text)
-          )
-          .sort((a, b) => a.rect.top - b.rect.top);
-
-        // Stop if we hit "查看所有预定任务" or "今天"
-        const stopNode = collectTextNodes(panel).find((n) =>
+        const panelTexts = collectLeafTexts(panel, rightBoundLeft);
+        const stopNode = panelTexts.find((n) =>
           /^(查看所有预定任务|今天|Today)$/i.test(n.text)
         );
         const maxTop = stopNode ? stopNode.rect.top - 2 : taskHeader.rect.bottom + 320;
-        const scoped = sectionTexts.filter((n) => n.rect.top < maxTop);
+        const scoped = panelTexts
+          .filter(
+            (n) =>
+              n.rect.top > taskHeader.rect.bottom + 2 &&
+              n.rect.top < maxTop &&
+              !/^(查看所有预定任务|今天|昨天|Today|Yesterday)$/i.test(n.text)
+          )
+          .sort((a, b) => a.rect.top - b.rect.top);
 
         const tasks = [];
         let current = null;
@@ -220,22 +284,57 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
     }
   } catch {}
 
-  // Layout A: Wide right profile panel anchored by status text ("已连接" / "Connected" etc.)
-  for (const item of allTextNodes) {
+  // Layout 0: Exact muse.ai header avatar+name pill ([role="button"][aria-label])
+  const headerRoleBtns = document.querySelectorAll('[role="button"][aria-label]');
+  for (const btn of headerRoleBtns) {
+    if (!isVisibleEl(btn)) continue;
+    const br = btn.getBoundingClientRect();
+    if (br.top < 0 || br.top > 120) continue;
+    const label = CLEAN(btn.getAttribute('aria-label'));
+    if (!isValidName(label)) continue;
+
+    let mediaList = getMediaCandidates(btn, 28, 96);
+    if (mediaList.length === 0) {
+      for (const peer of headerRoleBtns) {
+        if (peer === btn || !isVisibleEl(peer)) continue;
+        if (CLEAN(peer.getAttribute('aria-label')) === label) {
+          const pr = peer.getBoundingClientRect();
+          if (pr.top >= 0 && pr.top <= 120) {
+            mediaList = getMediaCandidates(peer, 28, 96);
+            if (mediaList.length > 0) break;
+          }
+        }
+      }
+    }
+    if (mediaList.length > 0) {
+      const best = mediaList.sort((a, b) => (b.circular ? 1 : 0) - (a.circular ? 1 : 0) || b.area - a.area)[0];
+      const captured = captureMedia(best.el, best.rect);
+      if (captured) {
+        return {
+          name: label,
+          scheduledTasks,
+          ...captured,
+        };
+      }
+    }
+  }
+
+  // Layout A: Right-hand profile panel anchored by status text ("已连接" / "Connected")
+  const rightTexts = collectLeafTexts(document.body, rightBoundLeft);
+  for (const item of rightTexts) {
     if (!STATUS_RE.test(item.text)) continue;
     let card = item.el.parentElement;
     for (let depth = 0; depth < 6 && card; depth++) {
       const cr = card.getBoundingClientRect();
       if (cr.width <= 560 && cr.height <= 520) {
-        const media = getMediaCandidates(card, 44, 260)
+        const media = getMediaCandidates(card, 40, 260)
           .filter((m) => m.rect.bottom <= item.rect.top + 12)
           .sort((a, b) => (b.circular ? 1 : 0) - (a.circular ? 1 : 0) || b.area - a.area);
 
         if (media.length > 0) {
           const bestAvatar = media[0];
           const captured = captureMedia(bestAvatar.el, bestAvatar.rect);
-
-          const cardTexts = collectTextNodes(card)
+          const cardTexts = collectLeafTexts(card)
             .filter(
               (n) =>
                 n.rect.top >= bestAvatar.rect.bottom - 8 &&
@@ -258,55 +357,39 @@ const EXTRACT_PROFILE_SCRIPT = `(() => {
     }
   }
 
-  // Layout B: Split-Screen / narrow header portrait + name pill (only when chat composer is present)
-  const hasComposer = Array.from(
-    document.querySelectorAll('textarea, [contenteditable="true"], input')
-  ).some((el) => {
-    if (!isVisibleEl(el)) return false;
-    const r = el.getBoundingClientRect();
-    const ph = ((el.getAttribute('placeholder') || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
-    return r.top >= window.innerHeight * 0.45 && (el.tagName.toLowerCase() !== 'input' || /消息|message|ask|chat/i.test(ph));
-  });
+  // Layout B: Narrow header portrait + name pill (bounded strictly to top 150px)
+  const headerMedia = getMediaCandidates(document.body, 32, 96)
+    .filter((m) => m.circular && m.rect.top >= 0 && m.rect.top <= 110)
+    .sort((a, b) => b.area - a.area);
 
-  if (hasComposer) {
-    const centerX = window.innerWidth / 2;
-    const headerMedia = getMediaCandidates(document.body, 32, 96)
-      .filter((m) => {
-        if (!m.circular) return false;
-        if (m.rect.top < 0 || m.rect.top > 95) return false;
-        const mCenter = m.rect.left + m.rect.width / 2;
-        return Math.abs(mCenter - centerX) <= window.innerWidth * 0.28;
-      })
-      .sort((a, b) => b.area - a.area);
+  if (headerMedia.length > 0) {
+    const best = headerMedia[0];
+    const captured = captureMedia(best.el, best.rect);
+    const avatarCenterX = best.rect.left + best.rect.width / 2;
+    const topTexts = collectLeafTexts(document.body, -Infinity, 150);
 
-    if (headerMedia.length > 0) {
-      const best = headerMedia[0];
-      const captured = captureMedia(best.el, best.rect);
-      const avatarCenterX = best.rect.left + best.rect.width / 2;
-
-      let bestName = '';
-      let bestDist = Infinity;
-      for (const item of allTextNodes) {
-        if (!isValidName(item.text)) continue;
-        const dy = item.rect.top - best.rect.bottom;
-        if (dy < -4 || dy > 44) continue;
-        const itemCenterX = item.rect.left + item.rect.width / 2;
-        const dx = Math.abs(itemCenterX - avatarCenterX);
-        if (dx > 110) continue;
-        const dist = dy + dx * 0.5;
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestName = item.text;
-        }
+    let bestName = '';
+    let bestDist = Infinity;
+    for (const item of topTexts) {
+      if (!isValidName(item.text)) continue;
+      const dy = item.rect.top - best.rect.bottom;
+      if (dy < -4 || dy > 44) continue;
+      const itemCenterX = item.rect.left + item.rect.width / 2;
+      const dx = Math.abs(itemCenterX - avatarCenterX);
+      if (dx > 120) continue;
+      const dist = dy + dx * 0.5;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestName = item.text;
       }
+    }
 
-      if (captured || bestName || scheduledTasks) {
-        return {
-          name: bestName || undefined,
-          scheduledTasks,
-          ...(captured || {}),
-        };
-      }
+    if (captured || bestName || scheduledTasks) {
+      return {
+        name: bestName || undefined,
+        scheduledTasks,
+        ...(captured || {}),
+      };
     }
   }
 
@@ -339,7 +422,11 @@ async function imageUrlToDataUrl(
     }
 
     if (!img || img.isEmpty()) return undefined;
-    const resized = img.resize({ width: 128, height: 128 });
+    const resized = img.resize({ width: 96, height: 96 });
+    const png = resized.toPNG();
+    if (png.length > 0 && png.length < 32768) {
+      return `data:image/png;base64,${png.toString('base64')}`;
+    }
     const jpeg = resized.toJPEG(90);
     if (jpeg.length > 0) {
       return `data:image/jpeg;base64,${jpeg.toString('base64')}`;
@@ -363,7 +450,7 @@ async function captureAvatarRegion(
       height: Math.round(rect.height),
     });
     if (img.isEmpty()) return undefined;
-    const resized = img.resize({ width: 128, height: 128 });
+    const resized = img.resize({ width: 96, height: 96 });
     const jpeg = resized.toJPEG(90);
     if (jpeg.length > 0) {
       return `data:image/jpeg;base64,${jpeg.toString('base64')}`;
@@ -384,10 +471,12 @@ export async function extractAndSyncProfile(
 } | null> {
   if (wc.isDestroyed()) return null;
   try {
-    const raw = (await wc.executeJavaScript(
-      EXTRACT_PROFILE_SCRIPT,
-      true
-    )) as RawProfileMatch | null;
+    const currentUrl = wc.getURL() || '';
+    const script = isMuseHost(currentUrl)
+      ? EXTRACT_MUSE_PROFILE_SCRIPT
+      : EXTRACT_CUSTOM_SITE_PROFILE_SCRIPT;
+
+    const raw = (await wc.executeJavaScript(script, true)) as RawProfileMatch | null;
     if (!raw) return null;
 
     let avatarUrl = raw.avatarDataUrl;

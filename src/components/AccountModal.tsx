@@ -10,7 +10,13 @@ import {
 } from 'lucide-react';
 import { ACCENT_LIST, URL_PRESETS } from '../constants';
 import { EDITORIAL_SWATCHES } from '../theme/tokens';
-import type { AccentColorKey, Account, AccountDraft, ProxyTestResult } from '../types';
+import type {
+  AccentColorKey,
+  Account,
+  AccountDraft,
+  ProxyTestResult,
+  UserAgentMode,
+} from '../types';
 import { DefaultMuseAvatar } from './DefaultMuseAvatar';
 
 interface AccountModalProps {
@@ -66,6 +72,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [customAvatar, setCustomAvatar] = useState(false);
   const [note, setNote] = useState('');
   const [proxyUrl, setProxyUrl] = useState('');
+  const [userAgentMode, setUserAgentMode] = useState<UserAgentMode>('auto');
+  const [customUserAgent, setCustomUserAgent] = useState('');
   const [pinned, setPinned] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testingProxy, setTestingProxy] = useState(false);
@@ -84,6 +92,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setCustomAvatar(Boolean(editingAccount.customAvatar));
       setNote(editingAccount.note);
       setProxyUrl(editingAccount.proxyUrl);
+      setUserAgentMode(editingAccount.userAgentMode ?? 'auto');
+      setCustomUserAgent(editingAccount.customUserAgent ?? '');
       setPinned(editingAccount.pinned);
     } else {
       const idx = Math.max(1, nextIndex);
@@ -95,6 +105,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setCustomAvatar(false);
       setNote('');
       setProxyUrl('');
+      setUserAgentMode('auto');
+      setCustomUserAgent('');
       setPinned(false);
     }
   }, [open, editingAccount, defaultUrl, nextIndex]);
@@ -144,6 +156,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           color,
           note: note.trim(),
           proxyUrl: proxyUrl.trim(),
+          userAgentMode,
+          customUserAgent:
+            userAgentMode === 'custom' ? customUserAgent.trim() : undefined,
           pinned,
           zoomFactor: editingAccount?.zoomFactor ?? 1,
           muted: editingAccount?.muted ?? false,
@@ -365,6 +380,34 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 </p>
               )}
             </div>
+          </div>
+
+          {/* Browser Compatibility / User-Agent */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[12px] font-medium text-[var(--wf-secondary)]">
+                浏览器标识 (User-Agent)
+              </label>
+              <select
+                value={userAgentMode}
+                onChange={(e) => setUserAgentMode(e.target.value as UserAgentMode)}
+                className="h-8 px-3 rounded-full bg-[var(--wf-well)] border border-[var(--wf-hairline)] text-[11.5px] text-[var(--wf-ink)] outline-none"
+              >
+                <option value="auto">智能兼容（推荐 · 支持 Google/Gemini 登录）</option>
+                <option value="chrome">标准 Chrome</option>
+                <option value="firefox">Firefox（防拦截）</option>
+                <option value="custom">自定义 UA</option>
+              </select>
+            </div>
+            {userAgentMode === 'custom' && (
+              <input
+                type="text"
+                value={customUserAgent}
+                onChange={(e) => setCustomUserAgent(e.target.value)}
+                placeholder="Mozilla/5.0 (...) Chrome/... Safari/537.36"
+                className="w-full h-9 px-3.5 rounded-xl bg-[var(--wf-well)] border border-transparent focus:border-[var(--wf-accent)] focus:bg-[var(--wf-page)] text-[12px] text-[var(--wf-ink)] outline-none select-text transition-all"
+              />
+            )}
           </div>
 
           {/* Pin toggle */}

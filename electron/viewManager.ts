@@ -29,13 +29,14 @@ import {
   parseAuditReply,
 } from './extensions';
 import { showWebContextMenu } from './menu';
-import { extractAndSyncProfile } from './profileSync';
+import { extractAndSyncProfile, isMuseHost } from './profileSync';
 import { ConfigStore } from './store';
 import {
   clickNewSideChat,
   extractLastAssistantReply,
   injectTheaterMessage,
 } from './theater';
+import { configureSessionUserAgent, resolveUserAgentForUrl } from './userAgent';
 
 interface TabInstance {
   id: string;
@@ -49,13 +50,6 @@ interface TabInstance {
 interface AccountTabGroup {
   tabs: TabInstance[];
   activeTabId: string;
-}
-
-function cleanUserAgent(rawUa: string): string {
-  return rawUa
-    .replace(/\sElectron\/[^\s]+/g, '')
-    .replace(/\sMuseDesk\/[^\s]+/g, '')
-    .replace(/\smuse-desk\/[^\s]+/gi, '');
 }
 
 function normalizeUrl(raw: string): string {
@@ -89,6 +83,7 @@ export class ViewManager {
   private registeredSessions = new Set<string>();
   private appliedProxies = new Map<string, string>();
   private profileSyncTimers = new Map<string, NodeJS.Timeout[]>();
+  private syncingProfiles = new Set<string>();
   private prewarmTimers: NodeJS.Timeout[] = [];
   private prewarmTriggered = false;
   private popoutWindows = new Set<BrowserWindow>();
@@ -136,9 +131,9 @@ export class ViewManager {
     }
 
     this.hibernateTimer = setInterval(() => this.runAutoHibernate(), 60_000);
-    this.metricsTimer = setInterval(() => this.refreshMemoryMetrics(), 5_000);
+    this.metricsTimer = setInterval(() => this.refreshMemoryMetrics(), 15_000);
     this.cooldownTimer = setInterval(() => this.checkCooldowns(), 15_000);
-    this.profilePollTimer = setInterval(() => this.pollVisibleAccountProfiles(), 4_000);
+    this.profilePollTimer = setInterval(() => this.pollVisibleAccountProfiles(), 45_000);
     nativeTheme.on('updated', () => this.emitSnapshot());
   }
 
@@ -244,12 +239,12 @@ export class ViewManager {
     }
   }
 
-  private ensureDownloadListener(accountId: string): void {
+  private ensureSessionSetup(accountId: string): void {
     const partition = this.getPartition(accountId);
+    const ses = session.fromPartition(partition);
+    configureSessionUserAgent(ses, () => this.store.getAccount(accountId));
     if (this.registeredSessions.has(partition)) return;
     this.registeredSessions.add(partition);
-
-    const ses = session.fromPartition(partition);
     ses.on('will-download', (_event, item) => {
       const id = crypto.randomUUID();
       const sendUpdate = (state: DownloadItem['state']) => {
@@ -369,17 +364,27 @@ export class ViewManager {
       };
     });
 
-    wc.on('did-create-window', (popupWindow) => {
+    wc.on('did-create-window', (popupWindow, details) => {
       popupWindow.setMenuBarVisibility(false);
       const popWc = popupWindow.webContents;
-      popWc.setUserAgent(cleanUserAgent(popWc.getUserAgent()));
+      const acct = this.store.getAccount(accountId);
+      popWc.setUserAgent(resolveUserAgentForUrl(acct, details.url));
+      const syncPopUa = (_e: Electron.Event, navUrl: string) => {
+        if (!popWc.isDestroyed()) {
+          popWc.setUserAgent(
+            resolveUserAgentForUrl(this.store.getAccount(accountId), navUrl)
+          );
+        }
+      };
+      popWc.on('will-navigate', syncPopUa);
+      popWc.on('will-redirect', syncPopUa);
       this.configurePopupRouting(popWc, partition, popupWindow, accountId);
     });
   }
 
   private async spawnTabView(account: Account, targetUrl: string): Promise<TabInstance> {
     const partition = this.getPartition(account.id);
-    this.ensureDownloadListener(account.id);
+    this.ensureSessionSetup(account.id);
     await this.applyProxyForAccount(account);
 
     const view = new WebContentsView({
@@ -392,21 +397,30 @@ export class ViewManager {
       },
     });
 
+    const normalizedTarget = normalizeUrl(targetUrl);
     const tab: TabInstance = {
       id: crypto.randomUUID(),
       view,
       title: account.name,
-      url: normalizeUrl(targetUrl),
+      url: normalizedTarget,
       loading: true,
       hadAuthenticatedPage: false,
     };
 
     const wc = view.webContents;
-    wc.setUserAgent(cleanUserAgent(wc.getUserAgent()));
+    wc.setUserAgent(resolveUserAgentForUrl(account, normalizedTarget));
+    const syncNavUa = (_e: Electron.Event, navUrl: string) => {
+      if (!wc.isDestroyed()) {
+        wc.setUserAgent(
+          resolveUserAgentForUrl(this.store.getAccount(account.id), navUrl)
+        );
+      }
+    };
+    wc.on('will-navigate', syncNavUa);
+    wc.on('will-redirect', syncNavUa);
     wc.setAudioMuted(account.muted);
     wc.setZoomFactor(account.zoomFactor || 1);
-    // Keep background prewarmed views unthrottled until first load completes
-    wc.setBackgroundThrottling(false);
+    wc.setBackgroundThrottling(!this.isAccountVisible(account.id));
 
     this.configurePopupRouting(wc, partition, this.mainWindow, account.id);
     this.attachInputShortcuts(wc, account.id);
@@ -463,7 +477,7 @@ export class ViewManager {
 
     wc.on('did-stop-loading', () => {
       tab.loading = false;
-      wc.setBackgroundThrottling(true);
+      wc.setBackgroundThrottling(!this.isAccountVisible(account.id));
       const rt = this.runtime.get(account.id);
       if (rt && isActiveTab() && rt.status !== 'error') {
         rt.status = 'active';
@@ -564,11 +578,21 @@ export class ViewManager {
     if (this.prewarmTriggered || !this.store.getSettings().preloadAccounts) return;
     this.prewarmTriggered = true;
 
+    const allAccounts = this.store.getAccounts();
+    const maxActive = this.store.getSettings().maxActiveAccounts;
+    const cap =
+      maxActive > 0
+        ? Math.max(0, maxActive - 1)
+        : allAccounts.length >= 4
+          ? 1
+          : 2;
+    const maxPrewarm = Math.min(allAccounts.length >= 4 ? 1 : 2, cap);
+    if (maxPrewarm <= 0) return;
+
     const activeId = this.store.getAll().activeAccountId;
-    const candidates = this.store
-      .getAccounts()
+    const candidates = allAccounts
       .filter((a) => a.id !== activeId && !this.accountTabs.has(a.id))
-      .slice(0, 3);
+      .slice(0, maxPrewarm);
 
     candidates.forEach((acct, idx) => {
       const timer = setTimeout(() => {
@@ -577,7 +601,7 @@ export class ViewManager {
         if (!this.accountTabs.has(acct.id)) {
           void this.ensureAccountHasTab(acct);
         }
-      }, 1200 + idx * 500);
+      }, 3500 + idx * 1200);
       this.prewarmTimers.push(timer);
     });
   }
@@ -605,6 +629,7 @@ export class ViewManager {
       if (acct.customName && acct.customAvatar) continue;
       const tab = this.getActiveTab(acct.id);
       if (!tab || tab.loading || tab.view.webContents.isDestroyed()) continue;
+      if (!isMuseHost(tab.url)) continue;
       void this.syncAccountProfile(acct.id, false);
     }
   }
@@ -613,6 +638,7 @@ export class ViewManager {
     accountId: string,
     force = false
   ): Promise<{ name?: string; avatarUrl?: string } | null> {
+    if (this.syncingProfiles.has(accountId)) return null;
     const account = this.store.getAccount(accountId);
     if (!account) return null;
     const activeTab = this.getActiveTab(accountId);
@@ -621,49 +647,54 @@ export class ViewManager {
     const currentUrl = activeTab.view.webContents.getURL() || account.url;
     if (!force && isLoginPageUrl(currentUrl)) return null;
 
-    const ses = session.fromPartition(this.getPartition(accountId));
-    const profile = await extractAndSyncProfile(activeTab.view.webContents, ses);
-    if (!profile) return null;
+    this.syncingProfiles.add(accountId);
+    try {
+      const ses = session.fromPartition(this.getPartition(accountId));
+      const profile = await extractAndSyncProfile(activeTab.view.webContents, ses);
+      if (!profile) return null;
 
-    const patch: Partial<Account> = {};
-    if (
-      profile.name &&
-      (force || !account.customName || isPlaceholderAccountName(account.name)) &&
-      profile.name !== account.name
-    ) {
-      patch.name = profile.name;
-      patch.avatarText = profile.name.slice(0, 1).toUpperCase();
-      if (force) patch.customName = false;
-    }
-
-    if (
-      profile.avatarUrl &&
-      (force || !account.customAvatar) &&
-      profile.avatarUrl !== account.avatarUrl
-    ) {
-      patch.avatarUrl = profile.avatarUrl;
-      if (force) patch.customAvatar = false;
-      const extracted = extractAccentFromDataUrl(profile.avatarUrl);
-      if (extracted) {
-        patch.accentHexLight = extracted.lightHex;
-        patch.accentHexDark = extracted.darkHex;
+      const patch: Partial<Account> = {};
+      if (
+        profile.name &&
+        (force || !account.customName || isPlaceholderAccountName(account.name)) &&
+        profile.name !== account.name
+      ) {
+        patch.name = profile.name;
+        patch.avatarText = profile.name.slice(0, 1).toUpperCase();
+        if (force) patch.customName = false;
       }
-    }
 
-    if (profile.scheduledTasks) {
-      const prevJson = JSON.stringify(account.scheduledTasks ?? []);
-      const nextJson = JSON.stringify(profile.scheduledTasks);
-      if (prevJson !== nextJson) {
-        patch.scheduledTasks = profile.scheduledTasks;
+      if (
+        profile.avatarUrl &&
+        (force || !account.customAvatar) &&
+        profile.avatarUrl !== account.avatarUrl
+      ) {
+        patch.avatarUrl = profile.avatarUrl;
+        if (force) patch.customAvatar = false;
+        const extracted = extractAccentFromDataUrl(profile.avatarUrl);
+        if (extracted) {
+          patch.accentHexLight = extracted.lightHex;
+          patch.accentHexDark = extracted.darkHex;
+        }
       }
-    }
 
-    if (Object.keys(patch).length > 0) {
-      this.store.updateAccount(accountId, patch);
-      this.emitSnapshot();
-    }
+      if (profile.scheduledTasks) {
+        const prevJson = JSON.stringify(account.scheduledTasks ?? []);
+        const nextJson = JSON.stringify(profile.scheduledTasks);
+        if (prevJson !== nextJson) {
+          patch.scheduledTasks = profile.scheduledTasks;
+        }
+      }
 
-    return profile;
+      if (Object.keys(patch).length > 0) {
+        this.store.updateAccount(accountId, patch);
+        this.emitSnapshot();
+      }
+
+      return profile;
+    } finally {
+      this.syncingProfiles.delete(accountId);
+    }
   }
 
   public async theaterExtractLastReply(accountId: string): Promise<string | null> {
@@ -914,7 +945,14 @@ export class ViewManager {
         const isActiveTab = tab.id === group.activeTabId;
         if (!acctVisible || !isActiveTab) {
           tab.view.setVisible(false);
+          if (!tab.view.webContents.isDestroyed()) {
+            tab.view.webContents.setBackgroundThrottling(true);
+          }
           continue;
+        }
+
+        if (!tab.view.webContents.isDestroyed()) {
+          tab.view.webContents.setBackgroundThrottling(false);
         }
 
         if (
@@ -975,7 +1013,7 @@ export class ViewManager {
     const account = this.store.getAccount(accountId);
     if (!account) return;
     const partition = this.getPartition(account.id);
-    this.ensureDownloadListener(account.id);
+    this.ensureSessionSetup(account.id);
     await this.applyProxyForAccount(account);
 
     const activeTab = this.getActiveTab(accountId);
@@ -999,7 +1037,17 @@ export class ViewManager {
     });
 
     const wc = win.webContents;
-    wc.setUserAgent(cleanUserAgent(wc.getUserAgent()));
+    const resolvedTarget = normalizeUrl(targetUrl);
+    wc.setUserAgent(resolveUserAgentForUrl(account, resolvedTarget));
+    const syncPopoutUa = (_e: Electron.Event, navUrl: string) => {
+      if (!wc.isDestroyed()) {
+        wc.setUserAgent(
+          resolveUserAgentForUrl(this.store.getAccount(accountId), navUrl)
+        );
+      }
+    };
+    wc.on('will-navigate', syncPopoutUa);
+    wc.on('will-redirect', syncPopoutUa);
     wc.setAudioMuted(account.muted);
     wc.setZoomFactor(account.zoomFactor || 1);
     this.configurePopupRouting(wc, partition, win, account.id);
@@ -1048,8 +1096,35 @@ export class ViewManager {
     rt.lastActiveAt = Date.now();
 
     await this.ensureAccountHasTab(account);
+    this.enforceMaxActiveAccounts(new Set([id]));
     this.syncLayout();
     this.emitSnapshot();
+  }
+
+  private enforceMaxActiveAccounts(protectedIds?: Set<string>): void {
+    const maxActive = this.store.getSettings().maxActiveAccounts;
+    if (!maxActive || maxActive <= 0 || this.accountTabs.size <= maxActive) return;
+
+    const visible = new Set(this.getVisibleIds());
+    const candidates = this.store
+      .getAccounts()
+      .filter(
+        (acct) =>
+          this.accountTabs.has(acct.id) &&
+          !visible.has(acct.id) &&
+          !acct.pinned &&
+          !protectedIds?.has(acct.id)
+      )
+      .sort((a, b) => {
+        const ta = this.runtime.get(a.id)?.lastActiveAt ?? 0;
+        const tb = this.runtime.get(b.id)?.lastActiveAt ?? 0;
+        return ta - tb;
+      });
+
+    for (const candidate of candidates) {
+      if (this.accountTabs.size <= maxActive) break;
+      this.hibernateAccount(candidate.id);
+    }
   }
 
   public async setSplitEnabled(enabled: boolean, secondaryId?: string | null): Promise<void> {
@@ -1087,6 +1162,7 @@ export class ViewManager {
     const secondaryAcct = this.store.getAccount(candidateSecondary);
     if (primaryAcct) await this.ensureAccountHasTab(primaryAcct);
     if (secondaryAcct) await this.ensureAccountHasTab(secondaryAcct);
+    this.enforceMaxActiveAccounts(new Set([primaryId, candidateSecondary]));
     this.syncLayout();
     this.emitSnapshot();
   }
@@ -1197,7 +1273,11 @@ export class ViewManager {
         }
       }
       const rt = this.runtime.get(acctId);
-      if (rt && totalMB > 0 && rt.memoryMB !== totalMB) {
+      if (
+        rt &&
+        totalMB > 0 &&
+        (rt.memoryMB === undefined || Math.abs(rt.memoryMB - totalMB) >= 10)
+      ) {
         rt.memoryMB = totalMB;
         changed = true;
       }
@@ -1306,11 +1386,23 @@ export class ViewManager {
 
     const group = this.accountTabs.get(id);
     if (group) {
+      const uaChanged =
+        prev.userAgentMode !== updated.userAgentMode ||
+        prev.customUserAgent !== updated.customUserAgent;
+      if (uaChanged) {
+        const ses = session.fromPartition(this.getPartition(id));
+        ses.setUserAgent(resolveUserAgentForUrl(updated));
+      }
       if (prev.proxyUrl !== updated.proxyUrl) {
         await this.applyProxyForAccount(updated);
       }
       for (const tab of group.tabs) {
         if (tab.view.webContents.isDestroyed()) continue;
+        if (uaChanged) {
+          tab.view.webContents.setUserAgent(
+            resolveUserAgentForUrl(updated, tab.view.webContents.getURL() || updated.url)
+          );
+        }
         if (prev.muted !== updated.muted) {
           tab.view.webContents.setAudioMuted(updated.muted);
         }
@@ -1322,6 +1414,11 @@ export class ViewManager {
         const active = this.getActiveTab(id);
         if (active && !active.view.webContents.isDestroyed()) {
           void active.view.webContents.loadURL(updated.url);
+        }
+      } else if (uaChanged) {
+        const active = this.getActiveTab(id);
+        if (active && !active.view.webContents.isDestroyed()) {
+          active.view.webContents.reload();
         }
       }
     }
@@ -1479,6 +1576,9 @@ export class ViewManager {
           await this.applyProxyForAccount(acct);
         }
       }
+    }
+    if (prevSettings.maxActiveAccounts !== nextSettings.maxActiveAccounts) {
+      this.enforceMaxActiveAccounts();
     }
     this.emitSnapshot();
   }

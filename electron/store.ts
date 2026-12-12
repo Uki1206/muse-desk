@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pinHash: '',
   autoLockMinutes: 0,
   preloadAccounts: true,
+  maxActiveAccounts: 3,
   dynamicAccent: true,
 };
 
@@ -406,6 +407,15 @@ export class ConfigStore {
         note: typeof item.note === 'string' ? item.note : '',
         pinned: Boolean(item.pinned),
         proxyUrl: typeof item.proxyUrl === 'string' ? item.proxyUrl : '',
+        userAgentMode:
+          item.userAgentMode === 'auto' ||
+          item.userAgentMode === 'chrome' ||
+          item.userAgentMode === 'firefox' ||
+          item.userAgentMode === 'custom'
+            ? item.userAgentMode
+            : undefined,
+        customUserAgent:
+          typeof item.customUserAgent === 'string' ? item.customUserAgent : undefined,
         zoomFactor: typeof item.zoomFactor === 'number' ? item.zoomFactor : 1,
         muted: Boolean(item.muted),
         createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now() + idx,

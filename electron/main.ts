@@ -281,25 +281,38 @@ function createWindow(): void {
     }
   }, 30_000);
 
-  const saveBounds = () => {
+  let boundsSaveTimer: NodeJS.Timeout | null = null;
+  const saveBoundsImmediate = () => {
+    if (boundsSaveTimer) {
+      clearTimeout(boundsSaveTimer);
+      boundsSaveTimer = null;
+    }
     if (!mainWindow || mainWindow.isDestroyed() || isMiniMode) return;
     const maximized = mainWindow.isMaximized();
     const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
     store.setWindowBounds({ ...bounds, isMaximized: maximized });
   };
+  const saveBounds = () => {
+    if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
+    boundsSaveTimer = setTimeout(() => {
+      boundsSaveTimer = null;
+      saveBoundsImmediate();
+    }, 400);
+  };
 
   mainWindow.on('resize', saveBounds);
   mainWindow.on('move', saveBounds);
   mainWindow.on('maximize', () => {
-    saveBounds();
+    saveBoundsImmediate();
     viewManager.emitSnapshot();
   });
   mainWindow.on('unmaximize', () => {
-    saveBounds();
+    saveBoundsImmediate();
     viewManager.emitSnapshot();
   });
 
   mainWindow.on('close', (event) => {
+    saveBoundsImmediate();
     if (!isQuitting && store.getSettings().minimizeToTray) {
       event.preventDefault();
       mainWindow?.hide();

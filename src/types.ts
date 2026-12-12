@@ -10,6 +10,8 @@ export type AccentColorKey =
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type UserAgentMode = 'auto' | 'chrome' | 'firefox' | 'custom';
+
 export interface ScheduledTask {
   title: string;
   timeText: string;
@@ -52,6 +54,8 @@ export interface Account {
   note: string;
   pinned: boolean;
   proxyUrl: string;
+  userAgentMode?: UserAgentMode;
+  customUserAgent?: string;
   zoomFactor: number;
   muted: boolean;
   cooldownUntil?: number | null;
@@ -97,6 +101,7 @@ export interface AppSettings {
   pinHash: string;
   autoLockMinutes: number;
   preloadAccounts: boolean;
+  maxActiveAccounts: number;
   dynamicAccent: boolean;
 }
 

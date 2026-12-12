@@ -420,9 +420,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="h-8 px-3 rounded-full bg-[var(--wf-well)] border border-[var(--wf-hairline)] text-[12px] text-[var(--wf-ink)] outline-none"
               >
                 <option value={0}>关闭</option>
+                <option value={5}>5 分钟</option>
+                <option value={10}>10 分钟</option>
                 <option value={15}>15 分钟</option>
                 <option value={30}>30 分钟</option>
                 <option value={60}>60 分钟</option>
+              </select>
+            </div>
+
+            <div className="flex items-center justify-between py-1">
+              <div>
+                <div className="text-[12.5px] text-[var(--wf-ink)]">
+                  最多同时保持活跃账号数
+                </div>
+                <div className="text-[11px] text-[var(--wf-tertiary)]">
+                  超出上限时自动休眠最久未使用的非置顶后台账号，大幅减轻多号卡顿
+                </div>
+              </div>
+              <select
+                value={settings.maxActiveAccounts ?? 3}
+                onChange={(e) =>
+                  void onUpdateSettings({ maxActiveAccounts: Number(e.target.value) })
+                }
+                className="h-8 px-3 rounded-full bg-[var(--wf-well)] border border-[var(--wf-hairline)] text-[12px] text-[var(--wf-ink)] outline-none"
+              >
+                <option value={2}>最多 2 个（最省资源）</option>
+                <option value={3}>最多 3 个（推荐）</option>
+                <option value={4}>最多 4 个</option>
+                <option value={0}>不限制</option>
               </select>
             </div>
           </section>
