@@ -87,14 +87,16 @@ export function configureSessionUserAgent(
     const headers: Record<string, string | string[]> = { ...details.requestHeaders };
 
     // Replace User-Agent regardless of casing. Chromium's own Sec-CH-UA*
-    // client hints already match the bundled engine, so keep them for a
-    // Chrome-like UA and strip them only for non-Chromium UAs (e.g. Firefox).
-    const isChromeUa = /\bChrome\/\d+/i.test(effectiveUa) && !/\bFirefox\//i.test(effectiveUa);
+    // client hints match the bundled engine, so keep them only when the
+    // effective UA is the generated CHROME_UA. For Firefox or a custom UA
+    // (which may claim another Chrome version) strip them so the request
+    // never carries a contradictory UA/client-hints pair.
+    const keepClientHints = effectiveUa === CHROME_UA;
     for (const key of Object.keys(headers)) {
       const lower = key.toLowerCase();
       if (lower === 'user-agent') {
         delete headers[key];
-      } else if (!isChromeUa && lower.startsWith('sec-ch-ua')) {
+      } else if (!keepClientHints && lower.startsWith('sec-ch-ua')) {
         delete headers[key];
       }
     }
