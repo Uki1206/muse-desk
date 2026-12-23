@@ -1,3 +1,4 @@
+import { app } from 'electron';
 import type { Session } from 'electron';
 import type { Account } from '../src/types';
 
@@ -13,9 +14,23 @@ function getPlatformToken(): string {
 
 const PLATFORM_TOKEN = getPlatformToken();
 
-export const CHROME_UA = `Mozilla/5.0 (${PLATFORM_TOKEN}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36`;
+// Keep the Chrome version in the UA in step with the bundled Chromium engine.
+// A hard-coded, newer version disagrees with the engine's real client hints
+// (Sec-CH-UA, navigator.userAgentData) and JS-visible version, which
+// Cloudflare Turnstile treats as a tampered browser (error 600010). Deriving
+// the major from the engine keeps UA, client hints and JS APIs consistent.
+const CHROME_MAJOR = process.versions.chrome?.split('.')[0] || '130';
+
+export const CHROME_UA = `Mozilla/5.0 (${PLATFORM_TOKEN}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
 
 export const FIREFOX_UA = `Mozilla/5.0 (${PLATFORM_TOKEN}; rv:136.0) Gecko/20100101 Firefox/136.0`;
+
+export function installGlobalUserAgentFallback(): void {
+  // Workers (shared/service workers) and requests without an explicit UA fall
+  // back to app.userAgentFallback, which otherwise leaks
+  // "MuseDesk/<version> ... Electron/<version>" to the site.
+  app.userAgentFallback = CHROME_UA;
+}
 
 export function isGoogleAuthUrl(rawUrl: string): boolean {
   try {
@@ -71,30 +86,20 @@ export function configureSessionUserAgent(
     const effectiveUa = resolveUserAgentForUrl(current, details.url);
     const headers: Record<string, string | string[]> = { ...details.requestHeaders };
 
-    // Remove case-insensitive existing User-Agent and Sec-CH-UA headers
+    // Replace User-Agent regardless of casing. Chromium's own Sec-CH-UA*
+    // client hints already match the bundled engine, so keep them for a
+    // Chrome-like UA and strip them only for non-Chromium UAs (e.g. Firefox).
     const isChromeUa = /\bChrome\/\d+/i.test(effectiveUa) && !/\bFirefox\//i.test(effectiveUa);
     for (const key of Object.keys(headers)) {
       const lower = key.toLowerCase();
       if (lower === 'user-agent') {
         delete headers[key];
-      } else if (lower.startsWith('sec-ch-ua')) {
-        if (!isChromeUa) {
-          delete headers[key];
-        } else if (
-          lower === 'sec-ch-ua' ||
-          lower === 'sec-ch-ua-full-version' ||
-          lower === 'sec-ch-ua-full-version-list'
-        ) {
-          delete headers[key];
-        }
+      } else if (!isChromeUa && lower.startsWith('sec-ch-ua')) {
+        delete headers[key];
       }
     }
 
     headers['User-Agent'] = effectiveUa;
-    if (isChromeUa) {
-      headers['Sec-CH-UA'] =
-        '"Chromium";v="134", "Not:A-Brand";v="24", "Google Chrome";v="134"';
-    }
 
     callback({ requestHeaders: headers });
   });
