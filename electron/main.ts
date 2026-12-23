@@ -49,6 +49,9 @@ import {
   pushWebDav,
   testWebDav,
 } from './webdavSync';
+import { installGlobalUserAgentFallback } from './userAgent';
+
+installGlobalUserAgentFallback();
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
